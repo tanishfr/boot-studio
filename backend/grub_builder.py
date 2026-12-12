@@ -538,7 +538,6 @@ def copy_icons(out_dir: str, is_light: bool = False) -> None:
 
 def build_theme_txt(g: dict[str, Any], fonts: dict[str, str]) -> str:
     left_pct, _, _, _, _, _, _, _, _ = geometry_for(g)
-    H = g["renderH"]
     width_pct = g["cardWidthPct"]
     top_pct = g["cardTopPct"]
     height_pct = g["cardHeightPct"]
