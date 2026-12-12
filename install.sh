@@ -69,7 +69,19 @@ install_dependencies() {
     elif command -v apt-get >/dev/null 2>&1; then
         [ "$AUTO_YES" -eq 1 ] && yopts=(-y)
         apt-get update
-        apt-get install "${yopts[@]}" python3-pil sddm grub-common brightnessctl ffmpeg polkitd qml6-module-qtquick-shapes qml6-module-qtquick-effects qml6-module-qtmultimedia || true
+        apt-get install "${yopts[@]}" python3-pil sddm grub-common brightnessctl ffmpeg libegl1 || true
+        if apt-cache show polkitd >/dev/null 2>&1; then
+            apt-get install "${yopts[@]}" polkitd || true
+        elif apt-cache show policykit-1 >/dev/null 2>&1; then
+            apt-get install "${yopts[@]}" policykit-1 || true
+        fi
+        for pkg in qml6-module-qtquick-shapes qml6-module-qtquick-effects qml6-module-qtmultimedia; do
+            if apt-cache show "$pkg" >/dev/null 2>&1; then
+                apt-get install "${yopts[@]}" "$pkg" || true
+            else
+                echo "Note: Optional package '$pkg' is not available in this apt repository; skipping." >&2
+            fi
+        done
         apt-get install "${yopts[@]}" python3-pyside6.qtcore python3-pyside6.qtgui python3-pyside6.qtqml python3-pyside6.qtquick python3-pyside6.qtquickcontrols2 python3-pyside6.qtsvg python3-pyside6.qtwidgets || {
             echo "Note: If python3-pyside6 apt packages are unavailable on this release, install via:" >&2
             echo "  python3 -m pip install --break-system-packages -r $SCRIPT_DIR/requirements.txt" >&2
@@ -78,7 +90,7 @@ install_dependencies() {
         [ "$AUTO_YES" -eq 1 ] && yopts=(-y)
         zypper install "${yopts[@]}" python3-pyside6 python3-Pillow sddm qt6-svg qt6-multimedia-imports grub2 brightnessctl ffmpeg polkit
     else
-        echo "Warning: Could not detect dnf/pacman/apt-get/zypper. Please install PySide6, Pillow, Qt6 Quick/5Compat, sddm, grub2 tools, and polkit manually." >&2
+        echo "Warning: Could not detect dnf/pacman/apt-get/zypper. Please install PySide6, Pillow, Qt6 Quick/Effects, sddm, grub2 tools, and polkit manually." >&2
     fi
 }
 

@@ -65,7 +65,8 @@ The application, SDDM Qt6 greeter previews, GRUB2 builder, and multi-GPU DRM bac
 - **Python**: `3.10+`
 - **Python packages** (`requirements.txt`): `PySide6 >= 6.6.0`, `Pillow >= 10.0.0`
 - **System / Qt6 packages**:
-  - Qt6 QML modules: `QtQuick`, `QtQuick.Controls`, `QtQuick.Layouts`, `QtQuick.Shapes`, `QtQuick.Effects`, `QtSvg`, and optional `QtMultimedia`
+  - Qt6 QML modules: `QtQuick`, `QtQuick.Controls`, `QtQuick.Layouts`, `QtQuick.Shapes`, `QtQuick.Effects` (`Qt >= 6.5`), `QtSvg`, and optional `QtMultimedia`
+  - Minimal Linux / headless runtime library: `libegl1` (required by `PySide6` Qt plugins)
   - `sddm` with Qt6 greeter (`sddm-greeter-qt6`)
   - GRUB2 tools (`grub2-tools` / `grub-common`)
   - `polkit` (`pkexec`)
@@ -162,6 +163,7 @@ You can run Boot Studio directly from a local checkout without system-wide insta
 ```bash
 git clone https://github.com/tanishfr/boot-studio.git
 cd boot-studio
+python3 -m pip install -r requirements.txt
 ./boot-studio
 ```
 
@@ -178,7 +180,7 @@ bash -n install.sh uninstall.sh backend/brightness_ctl.sh
 QT_QPA_PLATFORM=offscreen python3 -m unittest discover -s tests -v
 ```
 
-If Qt6 development tools are installed, you can also run QML checks:
+If Qt6 development tools (or `PySide6`) are installed, you can also run QML checks (use `pyside6-qmllint` if `qmllint-qt6` is not in `PATH`):
 
 ```bash
 qmllint-qt6 -I ui/qml ui/qml/*.qml

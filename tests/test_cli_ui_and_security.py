@@ -36,6 +36,14 @@ class CliUiAndSecurityTests(unittest.TestCase):
             env["XDG_STATE_HOME"] = os.path.join(tmp, "state")
             diag_res = subprocess.run([cli_bin, "--diagnose"], env=env, capture_output=True, text=True, check=True)
             self.assertIn("Boot Studio — System Diagnostics", diag_res.stdout)
+            self.assertLess(
+                diag_res.stdout.index("Boot Studio — System Diagnostics"),
+                diag_res.stdout.index("Backlight topology:"),
+            )
+            self.assertLess(
+                diag_res.stdout.index("Backlight topology:"),
+                diag_res.stdout.index("Selected:"),
+            )
 
     def test_offscreen_ui_backend_and_qml_boot(self) -> None:
         from PySide6.QtCore import QSize, QUrl

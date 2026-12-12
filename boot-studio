@@ -47,7 +47,7 @@ def cmd_diagnose() -> int:
     ctl = "/usr/local/libexec/boot-studio-brightness-ctl"
     if not os.path.isfile(ctl):
         ctl = os.path.join(DATA_ROOT, "backend/brightness_ctl.sh")
-    print("\nBacklight topology:")
+    print("\nBacklight topology:", flush=True)
     subprocess.run([ctl, "debug"], check=False)
     return 0
 
