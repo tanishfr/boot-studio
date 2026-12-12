@@ -971,7 +971,7 @@ Item {
                         keywords: "cursor mouse theme bibata breeze"
                         searchQuery: root.searchQuery
                         choices: studio.cursorChoices
-                        currentValue: String(root.opt("cursorTheme", "Bibata-Modern-Ice"))
+                        currentValue: String(root.opt("cursorTheme", "default"))
                         uiScale: root.uiScale
                         onPicked: (v) => studio.setOpt("sddm", "cursorTheme", v)
                     }

@@ -97,6 +97,21 @@ class GrubAndSddmTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             grub_builder.build_and_stage_grub(cfg, with_preview=True)
 
+    def test_detect_os_preview_entry_matches_distro_icons(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            os_rel = os.path.join(tmp, "os-release")
+            for distro_id, expected_icon in (
+                ("arch", "arch.png"),
+                ("debian", "debian.png"),
+                ("opensuse-tumbleweed", "opensuse.png"),
+                ("ubuntu", "ubuntu.png"),
+                ("unknown-os", "linux.png"),
+            ):
+                with open(os_rel, "w", encoding="utf-8") as f:
+                    f.write(f"ID={distro_id}\n")
+                icon, _label = grub_builder._detect_os_preview_entry(os_release_path=os_rel)
+                self.assertEqual(icon, expected_icon)
+
 
 if __name__ == "__main__":
     unittest.main()

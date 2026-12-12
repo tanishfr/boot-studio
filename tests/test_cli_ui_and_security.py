@@ -45,6 +45,14 @@ class CliUiAndSecurityTests(unittest.TestCase):
                 diag_res.stdout.index("Selected:"),
             )
 
+            dry_res = subprocess.run([cli_bin, "--apply", "all", "--dry-run"], env=env, capture_output=True, text=True, check=True)
+            self.assertIn("Dry-run apply plan for target 'all'", dry_res.stdout)
+            self.assertIn("Current=boot-studio", dry_res.stdout)
+            self.assertIn("GRUB_THEME=", dry_res.stdout)
+
+            bad_dry = subprocess.run([cli_bin, "--dry-run"], env=env, capture_output=True, text=True)
+            self.assertEqual(bad_dry.returncode, 2)
+
     def test_offscreen_ui_backend_and_qml_boot(self) -> None:
         from PySide6.QtCore import QSize, QUrl
         from PySide6.QtQml import QQmlApplicationEngine

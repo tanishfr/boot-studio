@@ -329,8 +329,8 @@ def detect_backlight_nodes(bl_dir: str = "/sys/class/backlight") -> dict[str, An
 
 def list_cursor_themes() -> list[str]:
     """Lists installed Xcursor themes found under standard system and user icon dirs."""
-    found: list[str] = ["Bibata-Modern-Ice"]
-    seen = {"bibata-modern-ice"}
+    found: list[str] = ["default"]
+    seen = {"default"}
     roots = [
         "/usr/share/icons",
         "/usr/local/share/icons",
@@ -347,5 +347,4 @@ def list_cursor_themes() -> list[str]:
                     seen.add(entry.lower())
         except OSError:
             pass
-    found.append("default")
     return found

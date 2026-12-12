@@ -41,9 +41,10 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(validated["studio"]["accent"], "#12ab34")
 
     def test_sanitize_cursor_blocks_leading_dash_and_shell_chars(self) -> None:
-        self.assertEqual(config.sanitize_cursor_theme("-rf"), "Bibata-Modern-Ice")
-        self.assertEqual(config.sanitize_cursor_theme("bad;cmd"), "Bibata-Modern-Ice")
+        self.assertEqual(config.sanitize_cursor_theme("-rf"), "default")
+        self.assertEqual(config.sanitize_cursor_theme("bad;cmd"), "default")
         self.assertEqual(config.sanitize_cursor_theme("Breeze_Light"), "Breeze_Light")
+        self.assertEqual(config.sanitize_cursor_theme("Bibata-Modern-Ice"), "Bibata-Modern-Ice")
         self.assertEqual(config.sanitize_cursor_theme("default"), "default")
         self.assertEqual(config.sanitize_cursor_theme(""), "")
 

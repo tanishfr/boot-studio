@@ -152,7 +152,7 @@ def _sanitize_cursor(raw: object) -> str:
     val = str(raw or "").strip()
     if val.lower() == "default" or not val:
         return ""
-    return val if CURSOR_RE.fullmatch(val) else "Bibata-Modern-Ice"
+    return val if CURSOR_RE.fullmatch(val) else ""
 
 
 def _sddm_home() -> str | None:
@@ -201,7 +201,7 @@ def apply_sddm(cfg: dict, caller_home: str, caller_uid: int) -> None:
     staged_theme = os.path.realpath(os.path.join(caller_home, ".local/state/boot-studio/sddm/boot-studio"))
     copy_validated_tree(staged_theme, SDDM_DEST_THEME, expected_uid=caller_uid if caller_uid != 0 else None)
 
-    cursor = _sanitize_cursor(s.get("cursorTheme", "Bibata-Modern-Ice"))
+    cursor = _sanitize_cursor(s.get("cursorTheme", "default"))
     hidpi = "true" if bool(s.get("enableHiDPI", True)) else "false"
     numlock = str(s.get("numlock", "on"))
     if numlock not in {"on", "off", "none"}:
@@ -441,7 +441,7 @@ def _has_internal_backlight() -> bool:
 def apply_hardware(cfg: dict) -> None:
     s = dict(cfg.get("sddm") or {})
     hw = dict(cfg.get("hardware") or {})
-    cursor = _sanitize_cursor(s.get("cursorTheme", "Bibata-Modern-Ice"))
+    cursor = _sanitize_cursor(s.get("cursorTheme", "default"))
     numlock = str(s.get("numlock", "on"))
     if numlock not in {"on", "off", "none"}:
         numlock = "on"

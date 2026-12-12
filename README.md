@@ -119,6 +119,7 @@ Available CLI commands:
 | `boot-studio --preview-grub` | Render native-resolution GRUB2 composite preview PNG to XDG state dir |
 | `boot-studio --preview-grub --open` | Render and open the GRUB2 preview PNG via `xdg-open` |
 | `boot-studio --apply <sddm\|grub\|hardware\|all>` | Stage assets and apply settings via `pkexec` |
+| `boot-studio --apply <target> --dry-run` | Print planned `/etc/sddm.conf.d`, `/etc/default/grub` diff, and unit changes without `pkexec` |
 | `boot-studio --diagnose` | Print DRM panel resolution, backlight scoring, active DM, and GRUB diagnostics |
 
 ### Window Manager Brightness Keybinds

@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import argparse
+import difflib
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -17,7 +19,7 @@ if DATA_ROOT not in sys.path:
     sys.path.insert(0, DATA_ROOT)
 
 from backend.config import config_path, load_config, save_config  # noqa: E402
-from backend.distro import detect_grub_env, detect_primary_resolution, detect_sddm_greeter_bin  # noqa: E402
+from backend.distro import detect_backlight_nodes, detect_grub_env, detect_primary_resolution, detect_sddm_greeter_bin  # noqa: E402
 from backend.grub_builder import build_and_stage_grub  # noqa: E402
 from backend.sddm_stage import launch_sddm_preview, stage_sddm_theme  # noqa: E402
 
@@ -52,13 +54,102 @@ def cmd_diagnose() -> int:
     return 0
 
 
-def cmd_apply(target: str) -> int:
+def _print_dry_run_plan(
+    target: str,
+    cfg: dict,
+    staged_sddm: str | None,
+    staged_grub: str | None,
+    grub_default_path: str = "/etc/default/grub",
+) -> None:
+    print(f"Dry-run apply plan for target '{target}' (no system files modified):")
+    if target in ("sddm", "all") and staged_sddm:
+        s = dict(cfg.get("sddm") or {})
+        use_wayland = shutil.which("kwin_wayland") is not None
+        print(f"  - Copy validated SDDM theme tree: {staged_sddm} -> /usr/share/sddm/themes/boot-studio")
+        print("  - Write /etc/sddm.conf.d/10-boot-studio.conf:")
+        cursor = str(s.get("cursorTheme", "default") or "").strip()
+        cursor_eff = "" if cursor.lower() == "default" else cursor
+        numlock = str(s.get("numlock", "on"))
+        print("      [General]")
+        if use_wayland:
+            print("      DisplayServer=wayland")
+            print(f"      EnableHiDPI={'true' if bool(s.get('enableHiDPI', True)) else 'false'}")
+            print(f"      Numlock={numlock}")
+            print("      [Wayland]")
+            pkb = " --inputmethod plasma-keyboard" if shutil.which("plasma-keyboard") else ""
+            print(f"      CompositorCommand=kwin_wayland --drm --no-global-shortcuts --no-lockscreen{pkb} --locale1")
+        print("      [Theme]")
+        print("      Current=boot-studio")
+        if cursor_eff:
+            print(f"      CursorTheme={cursor_eff}")
+
+    if target in ("grub", "all") and staged_grub:
+        env = detect_grub_env()
+        g = dict(cfg.get("grub") or {})
+        theme_dst = os.path.join(env.themes_dir, "boot-studio")
+        print(f"  - Copy validated GRUB theme tree: {staged_grub} -> {theme_dst}")
+        print(f"  - Regenerate GRUB config: {env.mkconfig_bin} -o {env.grub_cfg}")
+        desired = [
+            ("GRUB_TIMEOUT", str(int(g.get("timeout", 5)))),
+            ("GRUB_TIMEOUT_STYLE", str(g.get("timeoutStyle", "menu"))),
+            ("GRUB_DEFAULT", "saved" if g.get("rememberLastEntry", False) else "0"),
+            ("GRUB_TERMINAL_OUTPUT", '"gfxterm"'),
+            ("GRUB_GFXMODE", f'"{str(g.get("gfxMode", "auto"))}"'),
+            ("GRUB_GFXPAYLOAD_LINUX", '"keep"'),
+            ("GRUB_THEME", f'"{os.path.join(theme_dst, "theme.txt")}"'),
+            ("GRUB_DISABLE_OS_PROBER", "false" if g.get("osProber", True) else "true"),
+        ]
+        if g.get("rememberLastEntry", False):
+            desired.append(("GRUB_SAVEDEFAULT", "true"))
+        if os.path.isfile(grub_default_path) and os.access(grub_default_path, os.R_OK):
+            with open(grub_default_path, "r", encoding="utf-8", errors="ignore") as f:
+                orig_lines = f.read().splitlines(keepends=True)
+            rem = set() if g.get("rememberLastEntry", False) else {"GRUB_SAVEDEFAULT"}
+            out_lines: list[str] = []
+            seen: set[str] = set()
+            for line in orig_lines:
+                matched = False
+                for k, v in desired:
+                    if re.match(rf"^\s*#?\s*{re.escape(k)}=", line):
+                        out_lines.append(f"{k}={v}\n")
+                        seen.add(k)
+                        matched = True
+                        break
+                if matched:
+                    continue
+                if any(re.match(rf"^\s*#?\s*{re.escape(rk)}=", line) for rk in rem):
+                    continue
+                out_lines.append(line if line.endswith("\n") else line + "\n")
+            for k, v in desired:
+                if k not in seen:
+                    out_lines.append(f"{k}={v}\n")
+            diff = "".join(difflib.unified_diff(orig_lines, out_lines, fromfile=grub_default_path, tofile=f"{grub_default_path} (planned)"))
+            print("  - Planned /etc/default/grub diff:")
+            print(diff.rstrip() or "      (no line changes)")
+        else:
+            print("  - Planned /etc/default/grub entries:")
+            for k, v in desired:
+                print(f"      {k}={v}")
+
+    if target in ("hardware", "all"):
+        hw = dict(cfg.get("hardware") or {})
+        bl = detect_backlight_nodes()
+        if hw.get("installBrightnessDaemon", True) and bl.get("hasBacklight"):
+            print("  - Install /usr/local/libexec/boot-studio-brightness-ctl & boot-studio-brightness")
+            print("  - Enable /etc/systemd/system/boot-studio-brightness.service")
+        else:
+            print("  - Skip hardware brightness daemon installation (disabled or no /sys/class/backlight)")
+
+
+def cmd_apply(target: str, dry_run: bool = False) -> int:
     cfg = load_config()
     save_config(cfg)
-    if target in ("sddm", "all"):
-        stage_sddm_theme(cfg, test_mode=False)
-    if target in ("grub", "all"):
-        build_and_stage_grub(cfg, with_preview=False)
+    staged_sddm = stage_sddm_theme(cfg, test_mode=False) if target in ("sddm", "all") else None
+    staged_grub = build_and_stage_grub(cfg, with_preview=False) if target in ("grub", "all") else None
+
+    if dry_run:
+        _print_dry_run_plan(target, cfg, staged_sddm, staged_grub)
+        return 0
 
     proc = subprocess.run(resolve_helper_cmd(target, config_path()), check=False)
     return proc.returncode
@@ -74,6 +165,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--preview-grub", action="store_true", help="Render GRUB2 composite preview PNG")
     parser.add_argument("--open", action="store_true", help="Open rendered GRUB preview with xdg-open")
     parser.add_argument("--apply", choices=["sddm", "grub", "hardware", "all"], help="Stage and apply configuration via Polkit")
+    parser.add_argument("--dry-run", action="store_true", help="Show planned system changes for --apply without invoking pkexec")
     parser.add_argument("--diagnose", action="store_true", help="Print DRM backlight, GRUB, and SDDM diagnostics")
     return parser
 
@@ -94,7 +186,10 @@ def main(argv: list[str] | None = None) -> int:
             subprocess.Popen(["xdg-open", out_png], start_new_session=True)
         return 0
     if args.apply:
-        return cmd_apply(args.apply)
+        return cmd_apply(args.apply, dry_run=args.dry_run)
+    if args.dry_run:
+        print("--dry-run must be used with --apply <sddm|grub|hardware|all>.", file=sys.stderr)
+        return 2
 
     from ui.main import main as gui_main
     return gui_main()

@@ -564,6 +564,63 @@ def _load_pil_font(path: str, size: int) -> ImageFont.ImageFont | ImageFont.Free
         return ImageFont.load_default()
 
 
+def _detect_os_preview_entry(icons_dir: str | None = None, os_release_path: str = "/etc/os-release") -> tuple[str, str]:
+    """Selects a distro-appropriate GRUB preview icon filename and display label."""
+    distro_id = ""
+    id_like = ""
+    try:
+        with open(os_release_path, "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("ID="):
+                    distro_id = line.split("=", 1)[1].strip().strip('"').lower()
+                elif line.startswith("ID_LIKE="):
+                    id_like = line.split("=", 1)[1].strip().strip('"').lower()
+    except OSError:
+        pass
+
+    icon_aliases = {
+        "arch": "arch.png",
+        "archlinux": "arch.png",
+        "pop": "pop-os.png",
+        "opensuse-tumbleweed": "opensuse.png",
+        "opensuse-leap": "opensuse.png",
+        "opensuse": "opensuse.png",
+        "manjaro": "manjaro.png",
+        "endeavouros": "endeavouros.png",
+        "linuxmint": "linuxmint.png",
+        "nixos": "nixos.png",
+        "fedora": "fedora.png",
+        "debian": "debian.png",
+        "ubuntu": "ubuntu.png",
+        "gentoo": "gentoo.png",
+        "void": "void.png",
+        "kali": "kali.png",
+        "nobara": "nobara.png",
+        "elementary": "elementary.png",
+        "zorin": "zorin.png",
+        "solus": "solus.png",
+        "mageia": "mageia.png",
+        "artix": "artix.png",
+        "alpine": "AlpineLinux.png",
+    }
+    search_dir = icons_dir if icons_dir and os.path.isdir(icons_dir) else BUNDLED_ICONS_DIR
+    candidates: list[str] = []
+    for tok in [distro_id, *id_like.split()]:
+        if tok in icon_aliases:
+            candidates.append(icon_aliases[tok])
+        if tok:
+            candidates.append(f"{tok}.png")
+    candidates.append("linux.png")
+
+    chosen = "linux.png"
+    for fn in candidates:
+        if os.path.isfile(os.path.join(search_dir, fn)):
+            chosen = fn
+            break
+    return chosen, "Linux (Latest Kernel)"
+
+
 def render_frosted_preview(bg_rgba: Image.Image, g: dict[str, Any], font_srcs: dict[str, str], out_dir: str, preview_path: str) -> None:
     W, H = g["renderW"], g["renderH"]
     scale = g["renderScale"]
@@ -603,8 +660,9 @@ def render_frosted_preview(bg_rgba: Image.Image, g: dict[str, Any], font_srcs: d
             anchor="mm",
         )
 
+    primary_icon, primary_label = _detect_os_preview_entry(os.path.join(out_dir, "icons"))
     entries = [
-        ("fedora.png", "Linux (Latest Kernel)", True),
+        (primary_icon, primary_label, True),
         ("linux.png", "Linux (Fallback Initramfs)", False),
         ("windows.png", "Windows Boot Manager", False),
         ("efi.png", "UEFI Firmware Settings", False),
@@ -690,8 +748,9 @@ def render_builtin_preview(preset_name: str, cfg: dict[str, Any], preview_path: 
     item_col = (17, 17, 17, 255) if is_vimix else (204, 204, 204, 255)
     sel_col = (0, 0, 0, 255) if is_vimix else (255, 255, 255, 255)
 
+    primary_icon, primary_label = _detect_os_preview_entry(os.path.join(theme_dir, "icons"))
     entries = [
-        ("fedora.png", "Linux (Latest Kernel)", True),
+        (primary_icon, primary_label, True),
         ("linux.png", "Linux (Fallback Initramfs)", False),
         ("windows.png", "Windows Boot Manager", False),
         ("efi.png", "UEFI Firmware Settings", False),

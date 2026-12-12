@@ -179,7 +179,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "showPowerButtons": True,
         "showKeyboardLayout": True,
         "showCapsLock": True,
-        "cursorTheme": "Bibata-Modern-Ice",
+        "cursorTheme": "default",
         "enableHiDPI": True,
         "numlock": "on",
     },
@@ -292,7 +292,7 @@ def normalize_preset_id(preset_id: Any) -> str:
     return pid
 
 
-def sanitize_cursor_theme(val: Any, default: str = "Bibata-Modern-Ice") -> str:
+def sanitize_cursor_theme(val: Any, default: str = "default") -> str:
     s = str(val or "").strip()
     if not s or s.lower() == "default":
         return "default" if s.lower() == "default" else ""
