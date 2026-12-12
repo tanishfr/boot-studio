@@ -62,7 +62,14 @@ install_dependencies() {
     local yopts=()
     if command -v dnf >/dev/null 2>&1; then
         [ "$AUTO_YES" -eq 1 ] && yopts=(-y)
-        dnf install "${yopts[@]}" python3-pyside6 python3-pillow python3-dbus python3-gobject sddm layer-shell-qt qt6-qtsvg qt6-qtdeclarative qt6-qtmultimedia grub2-tools brightnessctl ffmpeg polkit
+        dnf install "${yopts[@]}" python3-pyside6 python3-pillow python3-dbus python3-gobject sddm layer-shell-qt qt6-qtsvg qt6-qtdeclarative qt6-qtmultimedia grub2-tools brightnessctl polkit
+        if ! command -v ffmpeg >/dev/null 2>&1; then
+            if dnf -q info ffmpeg >/dev/null 2>&1; then
+                dnf install "${yopts[@]}" ffmpeg || true
+            else
+                dnf install "${yopts[@]}" ffmpeg-free || true
+            fi
+        fi
     elif command -v pacman >/dev/null 2>&1; then
         [ "$AUTO_YES" -eq 1 ] && yopts=(--noconfirm)
         pacman -S --needed "${yopts[@]}" pyside6 python-pillow python-dbus python-gobject sddm layer-shell-qt qt6-svg qt6-declarative qt6-multimedia-ffmpeg grub brightnessctl ffmpeg polkit
@@ -154,9 +161,15 @@ chown -R root:root /usr/share/sddm/themes/boot-studio
 chmod -R a+rX /usr/share/sddm/themes/boot-studio
 
 echo "[4/4] Refreshing systemd, icons, desktop database, and SELinux contexts..."
-command -v systemctl >/dev/null 2>&1 && systemctl daemon-reload || true
-command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database /usr/local/share/applications || true
-command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -f /usr/local/share/icons/hicolor || true
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database /usr/local/share/applications || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -f /usr/local/share/icons/hicolor || true
+fi
 if command -v restorecon >/dev/null 2>&1; then
     restorecon -RF "$DATA_DIR" "$LIBEXEC_DIR"/boot-studio* /etc/systemd/system/boot-studio-brightness.service /usr/share/sddm/themes/boot-studio /usr/share/polkit-1/actions/io.github.tanishfr.bootstudio.policy || true
 fi

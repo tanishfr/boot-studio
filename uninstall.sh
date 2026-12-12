@@ -73,7 +73,9 @@ for prev_file in /var/lib/boot-studio/previous-dm /var/lib/frosted-boot-studio/p
 done
 if [ -f /var/lib/boot-studio/previous-default-dm ] && [ -f /etc/X11/default-display-manager ]; then
     PREV_DEF_DM="$(tr -d '[:space:]' < /var/lib/boot-studio/previous-default-dm)"
-    [ -n "$PREV_DEF_DM" ] && printf '%s\n' "$PREV_DEF_DM" > /etc/X11/default-display-manager
+    if [ -n "$PREV_DEF_DM" ]; then
+        printf '%s\n' "$PREV_DEF_DM" > /etc/X11/default-display-manager
+    fi
 fi
 rm -rf /var/lib/boot-studio /var/lib/frosted-boot-studio
 rm -f /usr/local/bin/boot-studio /usr/local/bin/frosted-boot-studio
@@ -87,8 +89,12 @@ rm -f /usr/local/share/icons/hicolor/scalable/apps/boot-studio.svg /usr/local/sh
 rm -rf /usr/share/sddm/themes/boot-studio /usr/share/sddm/themes/macos-frosted \
     /usr/local/share/boot-studio /usr/local/share/frosted-boot-studio
 
-command -v systemctl >/dev/null 2>&1 && systemctl daemon-reload || true
-command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database /usr/local/share/applications || true
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl daemon-reload || true
+fi
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database /usr/local/share/applications || true
+fi
 
 if [ "$PURGE" -eq 1 ]; then
     echo "[4/4] Removing user config and state (--purge)..."

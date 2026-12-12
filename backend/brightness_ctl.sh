@@ -249,14 +249,20 @@ case "$cmd" in
         ;;
     step-up)
         pct="${1:-5}"
-        [[ "$pct" =~ ^[0-9]+$ ]] && [ "$pct" -ge 1 ] && [ "$pct" -le 100 ] || { echo "Invalid step percentage: $pct" >&2; exit 2; }
+        if ! [[ "$pct" =~ ^[0-9]+$ ]] || [ "$pct" -lt 1 ] || [ "$pct" -gt 100 ]; then
+            echo "Invalid step percentage: $pct" >&2
+            exit 2
+        fi
         require_brightnessctl
         dev="$(detect_device "${2:-}" 0)" || exit 1
         exec brightnessctl -d "$dev" -q s "${pct}%+"
         ;;
     step-down)
         pct="${1:-5}"
-        [[ "$pct" =~ ^[0-9]+$ ]] && [ "$pct" -ge 1 ] && [ "$pct" -le 100 ] || { echo "Invalid step percentage: $pct" >&2; exit 2; }
+        if ! [[ "$pct" =~ ^[0-9]+$ ]] || [ "$pct" -lt 1 ] || [ "$pct" -gt 100 ]; then
+            echo "Invalid step percentage: $pct" >&2
+            exit 2
+        fi
         require_brightnessctl
         dev="$(detect_device "${2:-}" 0)" || exit 1
         exec brightnessctl -d "$dev" --min-value=1 -q s "${pct}%-"
