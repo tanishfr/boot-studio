@@ -128,6 +128,7 @@ for item in assets backend themes ui desktop LICENSE requirements.txt README.md 
     fi
 done
 find "$DATA_DIR" -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || true
+chown -R root:root "$DATA_DIR"
 chmod -R a+rX "$DATA_DIR"
 chmod 755 "$DATA_DIR/boot-studio"
 

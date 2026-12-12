@@ -82,7 +82,7 @@ rm -f /usr/local/bin/boot-studio /usr/local/bin/frosted-boot-studio
 rm -f /usr/local/libexec/boot-studio-apply /usr/local/libexec/boot-studio-brightness-ctl /usr/local/libexec/boot-studio-brightness \
     /usr/local/libexec/fbs-apply /usr/local/libexec/fbs-brightness-ctl /usr/local/libexec/fbs-sddm-brightness
 rm -f /etc/systemd/system/boot-studio-brightness.service /etc/systemd/system/fbs-sddm-brightness.service
-rm -f /etc/sddm.conf.d/10-boot-studio.conf /etc/sddm.conf.d/10-frosted-boot-studio.conf
+rm -f /etc/sddm.conf.d/10-boot-studio.conf /etc/sddm.conf.d/10-frosted-boot-studio.conf /etc/sddm.conf.d/10-macos-frosted.conf
 rm -f /usr/share/polkit-1/actions/io.github.tanishfr.bootstudio.policy /usr/share/polkit-1/actions/io.github.tanishfr.frostedboot.policy
 rm -f /usr/local/share/applications/boot-studio.desktop /usr/local/share/applications/frosted-boot-studio.desktop
 rm -f /usr/local/share/icons/hicolor/scalable/apps/boot-studio.svg /usr/local/share/icons/hicolor/scalable/apps/frosted-boot-studio.svg

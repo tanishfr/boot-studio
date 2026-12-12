@@ -30,7 +30,7 @@ _REPO_DATA = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SYS_DATA_DIR = _INSTALLED_DATA if os.path.isdir(_INSTALLED_DATA) else _REPO_DATA
 SDDM_DEST_THEME = "/usr/share/sddm/themes/boot-studio"
 SDDM_DROPIN = "/etc/sddm.conf.d/10-boot-studio.conf"
-LEGACY_SDDM_DROPIN = "/etc/sddm.conf.d/10-frosted-boot-studio.conf"
+LEGACY_SDDM_DROPINS = ("10-frosted-boot-studio.conf", "10-macos-frosted.conf")
 GRUB_DEFAULT = "/etc/default/grub"
 GRUB_BACKUP_DIR = "/var/lib/boot-studio/backups"
 
@@ -245,8 +245,11 @@ def apply_sddm(cfg: dict, caller_home: str, caller_uid: int) -> None:
         "RememberLastSession=true",
     ])
     _atomic_write(SDDM_DROPIN, "\n".join(lines) + "\n", mode=0o644)
-    if os.path.isfile(LEGACY_SDDM_DROPIN):
-        os.remove(LEGACY_SDDM_DROPIN)
+    dropin_dir = os.path.dirname(SDDM_DROPIN)
+    for legacy_name in LEGACY_SDDM_DROPINS:
+        legacy_p = os.path.join(dropin_dir, legacy_name)
+        if os.path.isfile(legacy_p):
+            os.remove(legacy_p)
 
     hw = dict(cfg.get("hardware") or {})
     kcm_dir = _sync_sddm_kcminputrc(cursor, numlock, bool(hw.get("enforceWaylandNumLock", True)))

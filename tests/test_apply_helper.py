@@ -113,7 +113,10 @@ class ApplyHelperTests(unittest.TestCase):
             staged = os.path.join(tmp, ".local/state/boot-studio/sddm/boot-studio")
             dest_theme = os.path.join(tmp, "dest_theme")
             dropin = os.path.join(tmp, "etc_sddm/10-boot-studio.conf")
-            legacy_dropin = os.path.join(tmp, "etc_sddm/10-frosted-boot-studio.conf")
+            legacy_dropin = os.path.join(tmp, "etc_sddm/10-macos-frosted.conf")
+            os.makedirs(os.path.dirname(legacy_dropin), exist_ok=True)
+            with open(legacy_dropin, "w", encoding="utf-8") as f:
+                f.write("[Theme]\nCurrent=macos-frosted\n")
             os.makedirs(staged, exist_ok=True)
             with open(os.path.join(staged, "Main.qml"), "w", encoding="utf-8") as f:
                 f.write("import QtQuick\nItem {}\n")
@@ -132,11 +135,11 @@ class ApplyHelperTests(unittest.TestCase):
 
             with mock.patch.object(apply_helper, "SDDM_DEST_THEME", dest_theme), \
                  mock.patch.object(apply_helper, "SDDM_DROPIN", dropin), \
-                 mock.patch.object(apply_helper, "LEGACY_SDDM_DROPIN", legacy_dropin), \
                  mock.patch.object(apply_helper, "_sync_sddm_kcminputrc", return_value=None), \
                  mock.patch("os.chown"):
                 with mock.patch("shutil.which", side_effect=_fake_which(False)):
                     apply_helper.apply_sddm(cfg, tmp, uid)
+                self.assertFalse(os.path.exists(legacy_dropin))
                 with open(dropin, "r", encoding="utf-8") as f:
                     conf_without = f.read()
                 self.assertIn("CompositorCommand=", conf_without)
