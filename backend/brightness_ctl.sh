@@ -177,7 +177,9 @@ detect_device() {
         [ -d "$bdir" ] || continue
         bname="${bdir##*/}"
         bmax="$(read_one "$bdir/max_brightness" 2>/dev/null || echo 0)"
-        [[ "$bmax" =~ ^[0-9]+$ ]] && [ "$bmax" -gt 0 ] || continue
+        if ! [[ "$bmax" =~ ^[0-9]+$ ]] || [ "$bmax" -le 0 ]; then
+            continue
+        fi
 
         parsed="$(score_backlight_candidate "$bdir")"
         IFS=$'\t' read -r score reason btype <<< "$parsed"
