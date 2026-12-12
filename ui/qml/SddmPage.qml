@@ -376,6 +376,7 @@ Item {
                             { id: "manga_editorial", label: "Editorial Ink Panel" },
                             { id: "corners_quad", label: "Four-Corner Open Panorama" },
                             { id: "terminal_osc", label: "Split Console Rail" },
+                            { id: "ephemeris_band", label: "Observatory Ephemeris Band" },
                             { id: "cyber_hud", label: "HUD Corner Frame" },
                             { id: "pixel_retro", label: "Retro Framed Window" },
                             { id: "minimal_zen", label: "Minimal Cardless" }
@@ -400,6 +401,7 @@ Item {
                             { id: "orbital_ring", label: "Horology Orbital Planet Arc" },
                             { id: "tape_reel", label: "Mechanical Tape Film Reels" },
                             { id: "terminal_prompt", label: "TTY / Wired Live Prompt" },
+                            { id: "ephemeris_chart", label: "Observatory Vernier Chart" },
                             { id: "cyber_telemetry", label: "Cyber Monospace Telemetry" },
                             { id: "retro_crt", label: "90s CRT Digital Box" },
                             { id: "minimal_line", label: "Minimal Airy Hairline" }

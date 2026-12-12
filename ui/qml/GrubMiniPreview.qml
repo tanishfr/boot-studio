@@ -112,12 +112,31 @@ Rectangle {
     Text {
         visible: grubMiniMonitor.isFrosted && grubMiniMonitor.showTitle
         x: miniCard.x + Math.round((miniCard.width - width) / 2)
-        y: Math.max(Math.round(8 * grubMiniMonitor.ps), miniCard.y - Math.round(18 * grubMiniMonitor.ps))
+        y: Math.max(Math.round((grubMiniMonitor.cardTopPct < 14 ? 4 : 8) * grubMiniMonitor.ps), miniCard.y - Math.round((grubMiniMonitor.cardTopPct < 14 ? 11 : 18) * grubMiniMonitor.ps))
         text: grubMiniMonitor.titleText
         color: grubMiniMonitor.titleColor
         font.family: grubMiniMonitor.titleFont
-        font.pixelSize: Math.max(8, Math.round(grubMiniMonitor.titleSize * 0.25 * grubMiniMonitor.ps))
+        font.pixelSize: Math.max(6, Math.min(Math.round((grubMiniMonitor.cardTopPct < 14 ? 7 : 14) * grubMiniMonitor.ps), Math.round(grubMiniMonitor.titleSize * 0.24 * grubMiniMonitor.ps)))
         font.weight: Font.Bold
+    }
+
+    Item {
+        visible: grubMiniMonitor.isFrosted && grubMiniMonitor.gStyle === "ephemeris_band"
+        anchors.fill: parent
+        Rectangle {
+            x: Math.round(8 * grubMiniMonitor.ps)
+            y: Math.max(3, Math.round(parent.height * 0.025))
+            width: Math.max(20, parent.width - Math.round(16 * grubMiniMonitor.ps))
+            height: 1
+            color: Qt.rgba(grubMiniMonitor.accentCol.r, grubMiniMonitor.accentCol.g, grubMiniMonitor.accentCol.b, 0.35)
+        }
+        Rectangle {
+            x: Math.round(8 * grubMiniMonitor.ps)
+            y: Math.round(parent.height * 0.745)
+            width: Math.max(20, parent.width - Math.round(16 * grubMiniMonitor.ps))
+            height: 1
+            color: Qt.rgba(grubMiniMonitor.accentCol.r, grubMiniMonitor.accentCol.g, grubMiniMonitor.accentCol.b, 0.35)
+        }
     }
 
     Rectangle {
@@ -133,7 +152,7 @@ Rectangle {
         y: Math.round(grubMiniMonitor.height * grubMiniMonitor.cardTopPct / 100.0)
         width: Math.round(grubMiniMonitor.width * grubMiniMonitor.cardWidthPct / 100.0)
         height: Math.round(grubMiniMonitor.height * grubMiniMonitor.cardHeightPct / 100.0)
-        radius: (grubMiniMonitor.gStyle === "pixel_crt" || grubMiniMonitor.gStyle === "cyber_hud") ? Math.round(2 * grubMiniMonitor.ps) : Math.round(grubMiniMonitor.cardRadius * 0.32 * grubMiniMonitor.ps)
+        radius: (grubMiniMonitor.gStyle === "pixel_crt" || grubMiniMonitor.gStyle === "cyber_hud" || grubMiniMonitor.gStyle === "ephemeris_band") ? Math.round(2 * grubMiniMonitor.ps) : Math.round(grubMiniMonitor.cardRadius * 0.32 * grubMiniMonitor.ps)
         color: grubMiniMonitor.showCard
                ? Qt.rgba(grubMiniMonitor.tintCol.r, grubMiniMonitor.tintCol.g, grubMiniMonitor.tintCol.b, grubMiniMonitor.cardOpacity)
                : "transparent"
@@ -152,7 +171,7 @@ Rectangle {
                     required property int index
                     width: parent.width
                     height: Math.max(8, Math.round(grubMiniMonitor.itemHeight * 0.17 * grubMiniMonitor.ps))
-                    radius: (grubMiniMonitor.gStyle === "pixel_crt" || grubMiniMonitor.gStyle === "cyber_hud") ? 1 : Math.round(4 * grubMiniMonitor.ps)
+                    radius: (grubMiniMonitor.gStyle === "pixel_crt" || grubMiniMonitor.gStyle === "cyber_hud" || grubMiniMonitor.gStyle === "ephemeris_band") ? 1 : Math.round(4 * grubMiniMonitor.ps)
                     color: {
                         if (rowItem.index !== 0) return "transparent";
                         const st = grubMiniMonitor.selectionStyle;
@@ -193,10 +212,14 @@ Rectangle {
 
     Rectangle {
         visible: grubMiniMonitor.isFrosted && grubMiniMonitor.showHintBar
-        anchors { bottom: parent.bottom; bottomMargin: Math.round(7 * grubMiniMonitor.ps); horizontalCenter: parent.horizontalCenter }
+        anchors {
+            bottom: parent.bottom
+            bottomMargin: grubMiniMonitor.gStyle === "ephemeris_band" ? Math.round(grubMiniMonitor.height * 0.16) : Math.round(7 * grubMiniMonitor.ps)
+            horizontalCenter: parent.horizontalCenter
+        }
         width: Math.min(grubMiniMonitor.width - Math.round(24 * grubMiniMonitor.ps), hintPreviewText.implicitWidth + Math.round(14 * grubMiniMonitor.ps))
         height: Math.round(12 * grubMiniMonitor.ps)
-        radius: (grubMiniMonitor.gStyle === "pixel_crt" || grubMiniMonitor.gStyle === "cyber_hud") ? Math.round(2 * grubMiniMonitor.ps) : Math.round(6 * grubMiniMonitor.ps)
+        radius: (grubMiniMonitor.gStyle === "pixel_crt" || grubMiniMonitor.gStyle === "cyber_hud" || grubMiniMonitor.gStyle === "ephemeris_band") ? Math.round(2 * grubMiniMonitor.ps) : Math.round(6 * grubMiniMonitor.ps)
         color: grubMiniMonitor.isLight ? Qt.rgba(1, 1, 1, 0.75) : Qt.rgba(0.08, 0.11, 0.16, 0.72)
         border.width: 1
         border.color: grubMiniMonitor.isLight ? Qt.rgba(0, 0, 0, 0.15) : Qt.rgba(1, 1, 1, 0.16)

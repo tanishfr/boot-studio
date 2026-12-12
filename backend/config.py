@@ -39,6 +39,7 @@ VALID_LAYOUT_MODES = {
     "manga_editorial",
     "corners_quad",
     "terminal_osc",
+    "ephemeris_band",
 }
 VALID_CLOCK_STYLES = {
     "stacked_sans",
@@ -51,6 +52,7 @@ VALID_CLOCK_STYLES = {
     "orbital_ring",
     "tape_reel",
     "terminal_prompt",
+    "ephemeris_chart",
 }
 VALID_INPUT_STYLES = {
     "capsule",
@@ -74,6 +76,7 @@ VALID_GRUB_LAYOUTS = {
     "cyber_hud",
     "pixel_crt",
     "minimal_floating",
+    "ephemeris_band",
 }
 VALID_GRUB_SELECTIONS = {"glass_accent", "solid_accent", "glass_neutral", "outline_glow"}
 VALID_TIMEOUT_STYLES = {"menu", "countdown", "hidden"}
@@ -389,8 +392,8 @@ def validate_config(raw: Any) -> dict[str, Any]:
     g["cardTint"] = sanitize_hex(g.get("cardTint"), dg["cardTint"])
     g["cardRadius"] = clamp_int(g.get("cardRadius"), 0, 48, dg["cardRadius"])
     g["cardWidthPct"] = clamp_int(g.get("cardWidthPct"), 34, 78, dg["cardWidthPct"])
-    g["cardHeightPct"] = clamp_int(g.get("cardHeightPct"), 22, 62, dg["cardHeightPct"])
-    g["cardTopPct"] = clamp_int(g.get("cardTopPct"), 14, 48, dg["cardTopPct"])
+    g["cardHeightPct"] = clamp_int(g.get("cardHeightPct"), 18, 62, dg["cardHeightPct"])
+    g["cardTopPct"] = clamp_int(g.get("cardTopPct"), 6, 68, dg["cardTopPct"])
     g["cardShadow"] = bool(g.get("cardShadow", True))
     g["borderColor"] = sanitize_hex(g.get("borderColor"), dg["borderColor"])
     g["borderOpacity"] = clamp_float(g.get("borderOpacity"), 0.0, 0.90, dg["borderOpacity"])

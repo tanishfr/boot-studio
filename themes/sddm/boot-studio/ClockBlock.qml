@@ -596,5 +596,92 @@ Item {
                 text: Qt.formatDate(clockBlock.now, "yyyy-MM-dd  ddd").toUpperCase() + "  //  STATUS: LOCKED"
             }
         }
+
+        // 11. ephemeris_chart
+        Column {
+            id: ephClockCol
+            visible: clockBlock.clockStyle === "ephemeris_chart"
+            spacing: 5
+
+            function dayOfYearStr(dt) {
+                var start = new Date(dt.getFullYear(), 0, 0);
+                var diff = dt - start + ((start.getTimezoneOffset() - dt.getTimezoneOffset()) * 60000);
+                var day = Math.floor(diff / 86400000);
+                return ("00" + day).slice(-3);
+            }
+
+            readonly property int vernierW: Math.max(240, Math.round(clockBlock.responsiveClockSize * 3.1))
+
+            Item {
+                visible: clockBlock.showClock || clockBlock.showDate
+                anchors.horizontalCenter: clockBlock.leftAlignedLayout ? undefined : parent.horizontalCenter
+                width: ephClockCol.vernierW
+                height: 16
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
+                    height: 1
+                    color: Qt.rgba(clockBlock.accentColor.r, clockBlock.accentColor.g, clockBlock.accentColor.b, 0.36)
+                }
+
+                Repeater {
+                    model: 17
+                    Rectangle {
+                        required property int index
+                        x: Math.round(index * (ephClockCol.vernierW - 1) / 16)
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 1
+                        height: (index % 4 === 0) ? 10 : 5
+                        color: (index === 8)
+                            ? clockBlock.accentColor
+                            : Qt.rgba(clockBlock.fgColor.r, clockBlock.fgColor.g, clockBlock.fgColor.b, (index % 4 === 0) ? 0.55 : 0.28)
+                    }
+                }
+            }
+
+            Text {
+                visible: clockBlock.showDate
+                anchors.horizontalCenter: clockBlock.leftAlignedLayout ? undefined : parent.horizontalCenter
+                font.family: "monospace"
+                font.pixelSize: Math.max(10, Math.round(clockBlock.responsiveClockSize * 0.14))
+                font.letterSpacing: 2.2
+                color: clockBlock.accentColor
+                text: "DOY " + ephClockCol.dayOfYearStr(clockBlock.now) + "  //  " + Qt.formatDate(clockBlock.now, "ddd dd MMM yyyy").toUpperCase()
+            }
+
+            Text {
+                visible: clockBlock.showClock
+                anchors.horizontalCenter: clockBlock.leftAlignedLayout ? undefined : parent.horizontalCenter
+                font.family: clockBlock.fontClock
+                font.pixelSize: clockBlock.responsiveClockSize
+                font.weight: Font.Medium
+                font.letterSpacing: 3.0
+                color: clockBlock.fgColor
+                text: clockBlock.formattedClock(clockBlock.now)
+            }
+
+            Item {
+                visible: clockBlock.showClock
+                anchors.horizontalCenter: clockBlock.leftAlignedLayout ? undefined : parent.horizontalCenter
+                width: ephClockCol.vernierW
+                height: 10
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width
+                    height: 1
+                    color: Qt.rgba(clockBlock.fgColor.r, clockBlock.fgColor.g, clockBlock.fgColor.b, 0.24)
+                }
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 18
+                    height: 2
+                    color: clockBlock.accentColor
+                    x: Math.round((clockBlock.now.getSeconds() / 59.0) * (parent.width - width))
+                }
+            }
+        }
     }
 }

@@ -40,6 +40,7 @@ Rectangle {
     readonly property bool isPixel: layoutMode === "pixel_retro"
     readonly property bool isBrutalist: layoutMode === "brutalist_card"
     readonly property bool isBento: layoutMode === "material_bento"
+    readonly property bool isEphemeris: layoutMode === "ephemeris_band"
     readonly property bool isPortrait: root.height > root.width
     readonly property bool isNarrow: root.width < 900 || isPortrait
     readonly property bool isBentoSplit: isBento && !isNarrow
@@ -78,7 +79,7 @@ Rectangle {
     readonly property real responsiveClockSize: Math.round(baseClockSize * Math.min(1.0, Math.max(0.50, Math.min(root.height / 860, root.width / 1280))))
 
     readonly property real cardWidth: cfgNum(config.CardWidth, 350, 270, 520)
-    readonly property real cardRadius: (isPixel || isTerminal) ? 0 : ((isCyber || isManga) ? Math.min(6, cfgNum(config.CardRadius, 28, 0, 48)) : (isBrutalist ? Math.min(14, cfgNum(config.CardRadius, 28, 0, 48)) : cfgNum(config.CardRadius, 28, 0, 48)))
+    readonly property real cardRadius: (isPixel || isTerminal) ? 0 : ((isCyber || isManga || isEphemeris) ? Math.min(6, cfgNum(config.CardRadius, 28, 0, 48)) : (isBrutalist ? Math.min(14, cfgNum(config.CardRadius, 28, 0, 48)) : cfgNum(config.CardRadius, 28, 0, 48)))
     readonly property real cardBlur: cfgNum(config.CardBlur, 0.95, 0.0, 1.0)
     readonly property real cardOpacity: cfgNum(config.CardOpacity, 0.56, 0.10, 0.95)
     readonly property bool showCard: cfgBool(config.ShowCard, true)
@@ -242,10 +243,64 @@ Rectangle {
         cardW: cardContainer.width
     }
 
+    // Ephemeris Observatory Horizon Rails
+    Item {
+        id: ephemerisHorizonLayer
+        visible: root.isEphemeris
+        anchors.fill: parent
+        z: 2
+        readonly property int marginX: Math.max(24, Math.round(root.width * 0.032))
+        readonly property int topRuleY: Math.max(18, Math.round(root.height * 0.026))
+        readonly property int lowRuleY: Math.round(root.height * 0.742)
+        readonly property int railW: Math.max(120, root.width - marginX * 2)
+
+        Rectangle {
+            x: ephemerisHorizonLayer.marginX
+            y: ephemerisHorizonLayer.topRuleY
+            width: ephemerisHorizonLayer.railW
+            height: 1
+            color: Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.34)
+        }
+
+        Rectangle {
+            x: ephemerisHorizonLayer.marginX
+            y: ephemerisHorizonLayer.lowRuleY
+            width: ephemerisHorizonLayer.railW
+            height: 1
+            color: Qt.rgba(root.accentColor.r, root.accentColor.g, root.accentColor.b, 0.34)
+        }
+
+        Repeater {
+            model: 25
+            Item {
+                id: horizonTick
+                required property int index
+                readonly property int tx: ephemerisHorizonLayer.marginX + Math.round(index * (ephemerisHorizonLayer.railW - 1) / 24)
+                readonly property int th: (index % 4 === 0) ? 9 : 4
+
+                Rectangle {
+                    x: horizonTick.tx
+                    y: ephemerisHorizonLayer.topRuleY
+                    width: 1
+                    height: horizonTick.th
+                    color: Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.28)
+                }
+
+                Rectangle {
+                    x: horizonTick.tx
+                    y: ephemerisHorizonLayer.lowRuleY - horizonTick.th
+                    width: 1
+                    height: horizonTick.th
+                    color: Qt.rgba(root.fgColor.r, root.fgColor.g, root.fgColor.b, 0.28)
+                }
+            }
+        }
+    }
+
     // Top Status Badges
     RowLayout {
         x: root.isSplitRight ? 34 : (root.width - width - 34)
-        y: 26
+        y: root.isEphemeris ? (ephemerisHorizonLayer.topRuleY + 12) : 26
         spacing: 10
         z: 6
 
@@ -354,6 +409,7 @@ Rectangle {
             if (root.isCorner) return Math.max(84, root.height - height - Math.min(52, Math.round(root.height * 0.05)));
             if (root.isBentoSplit) return Math.round((root.height - height) / 2);
             if (root.isFullSplit) return Math.max(24, Math.round(root.height * 0.07));
+            if (root.isEphemeris) return Math.max(28, Math.round(root.height * 0.052));
             if (root.isManga || root.isMinimal) return Math.max(36, Math.round(root.height * 0.12));
             return Math.max(18, Math.min(72, Math.round(root.height * 0.06)));
         }
@@ -364,9 +420,11 @@ Rectangle {
         z: 4
         readonly property int maxCardW: Math.max(260, root.width - 40)
         readonly property int dockReserve: (root.showPowerButtons || root.showSessionSelector) && !root.isCorner
-            ? (bottomDock.height + Math.max(18, Math.min(34, Math.round(root.height * 0.032))) + 14)
-            : 20
-        readonly property real effectiveRadius: root.isFullSplit ? 0 : (root.isMinimalBar ? 20 : root.cardRadius)
+            ? (root.isEphemeris
+                ? (bottomDock.height + Math.round(root.height * 0.122) + 12)
+                : (bottomDock.height + Math.max(18, Math.min(34, Math.round(root.height * 0.032))) + 14))
+            : (root.isEphemeris ? Math.round(root.height * 0.12) : 20)
+        readonly property real effectiveRadius: root.isFullSplit ? 0 : (root.isEphemeris ? root.cardRadius : (root.isMinimalBar ? 20 : root.cardRadius))
 
         width: root.isFullSplit
             ? Math.min(Math.round(root.width * (root.width < 960 ? 0.54 : 0.44)), Math.max(Math.min(360, maxCardW), Math.min(maxCardW, root.cardWidth)))
@@ -390,6 +448,10 @@ Rectangle {
             if (root.isManga) return Math.min(maxSafeY, (root.showClock || root.showDate) ? Math.round(clockBlock.y + clockBlock.height + 22) : Math.round((root.height - height) / 2));
             if (root.isBentoSplit) return Math.min(maxSafeY, Math.round((root.height - height) / 2));
             if (root.isBento) return Math.min(maxSafeY, (root.showClock || root.showDate) ? Math.round(clockBlock.y + clockBlock.height + 24) : Math.round((root.height - height) / 2));
+            if (root.isEphemeris) {
+                var ephMinY = (root.showClock || root.showDate) ? Math.round(clockBlock.y + clockBlock.height + 18) : 32;
+                return Math.max(ephMinY, Math.min(maxSafeY, Math.round(root.height * 0.762)));
+            }
             if (root.isMinimal) return Math.min(maxSafeY, Math.max(Math.round((root.height - height) / 2 + 48), (root.showClock || root.showDate) ? Math.round(clockBlock.y + clockBlock.height + 24) : 0));
             const offset = (root.showClock || root.showDate) ? Math.min(54, Math.round(root.height * 0.055)) : 0;
             const naturalY = Math.round((root.height - height) / 2 + offset);
@@ -503,6 +565,29 @@ Rectangle {
                     Layout.preferredWidth: 15; Layout.preferredHeight: 15
                     color: root.cardTintColor; border.width: 1; border.color: "#090b10"
                     Text { anchors.centerIn: parent; text: "×"; color: root.fgColor; font.family: "monospace"; font.pixelSize: 11; font.weight: Font.Bold }
+                }
+            }
+        }
+
+        // Ephemeris Corner Reticles
+        Item {
+            visible: root.isEphemeris && root.showCard
+            anchors.fill: parent
+            z: 9
+
+            Repeater {
+                model: 4
+                Item {
+                    required property int index
+                    readonly property bool isRight: index % 2 === 1
+                    readonly property bool isBottom: index >= 2
+                    x: isRight ? parent.width : 0
+                    y: isBottom ? parent.height : 0
+                    width: 1
+                    height: 1
+
+                    Rectangle { x: -8; y: 0; width: 17; height: 1; color: root.accentColor }
+                    Rectangle { x: 0; y: -8; width: 1; height: 17; color: root.accentColor }
                 }
             }
         }
@@ -1103,7 +1188,11 @@ Rectangle {
             if (root.isFullSplit) return Math.max(12, Math.round(cardContainer.x + (cardContainer.width - width) / 2));
             return Math.max(16, Math.min(root.width - width - 16, Math.round((root.width - width) / 2)));
         }
-        y: root.isCorner ? 26 : (root.height - height - Math.max(18, Math.min(34, Math.round(root.height * 0.032))))
+        y: {
+            if (root.isCorner) return 26;
+            if (root.isEphemeris) return Math.min(root.height - height - 14, Math.max(cardContainer.y + cardContainer.height + 10, Math.round(root.height * 0.84)));
+            return root.height - height - Math.max(18, Math.min(34, Math.round(root.height * 0.032)));
+        }
 
         onToggleSessionMenu: root.sessionMenuOpen = !root.sessionMenuOpen
         onTriggerPower: (action) => {

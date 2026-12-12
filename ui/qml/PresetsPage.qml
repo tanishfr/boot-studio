@@ -27,6 +27,7 @@ Item {
         { id: "Classic", label: "Classic" },
         { id: "Editorial", label: "Editorial" },
         { id: "Split", label: "Split" },
+        { id: "Observatory", label: "Observatory" },
         { id: "Minimal", label: "Minimal" },
         { id: "Terminal", label: "Terminal" },
         { id: "Light", label: "Light" },
@@ -38,7 +39,8 @@ Item {
             macos_center: "Centered", split_left: "Left Rail", split_right: "Right Rail",
             qylock_corner: "Corner", minimal_zen: "Zen", cyber_hud: "HUD Frame",
             pixel_retro: "CRT Frame", brutalist_card: "Offset Shadow", material_bento: "Bento Split",
-            manga_editorial: "Editorial Ink", corners_quad: "4-Corner", terminal_osc: "Console"
+            manga_editorial: "Editorial Ink", corners_quad: "4-Corner", terminal_osc: "Console",
+            ephemeris_band: "Observatory"
         };
         return m[lm] || lm;
     }
@@ -48,7 +50,7 @@ Item {
             stacked_sans: "Stacked Sans", vertical_hero: "Vertical Hero", editorial_giant: "Editorial",
             cyber_telemetry: "Telemetry", retro_crt: "CRT Box", minimal_line: "Hairline",
             pixel_stacked_duo: "Pixel Duo", orbital_ring: "Orbital Arc", tape_reel: "Tape Reels",
-            terminal_prompt: "TTY Prompt"
+            terminal_prompt: "TTY Prompt", ephemeris_chart: "Vernier Clock"
         };
         return m[ck] || ck;
     }
@@ -418,6 +420,62 @@ Item {
                                         color: Qt.rgba(0.08, 0.10, 0.15, 0.78)
                                         border.width: 1; border.color: String(card.modelData.accentColor || "#ff4769")
                                         Rectangle { anchors.centerIn: parent; width: 44; height: 8; radius: 4; color: Qt.rgba(1, 1, 1, 0.18) }
+                                    }
+                                }
+
+                                // 2b. Ephemeris Band
+                                Item {
+                                    id: ephemerisThumb
+                                    anchors.fill: parent
+                                    visible: card.lm === "ephemeris_band"
+                                    readonly property color ephAccent: String(card.modelData.accentColor || "#e4eaf2")
+                                    readonly property bool hasCard: !card.modelData.sddm || card.modelData.sddm.showCard !== false
+
+                                    Rectangle {
+                                        x: 8; y: 5; width: parent.width - 16; height: 1
+                                        color: Qt.rgba(1, 1, 1, 0.28)
+                                    }
+                                    Column {
+                                        anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 9 }
+                                        spacing: 2
+                                        Rectangle {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            width: 46; height: 1; color: ephemerisThumb.ephAccent
+                                        }
+                                        Text {
+                                            anchors.horizontalCenter: parent.horizontalCenter
+                                            text: "09:41"
+                                            color: "#ffffff"
+                                            font.family: "monospace"
+                                            font.pixelSize: 13
+                                            font.weight: Font.Medium
+                                        }
+                                    }
+                                    Rectangle {
+                                        x: 8; y: Math.round(parent.height * 0.72); width: parent.width - 16; height: 1
+                                        color: Qt.rgba(1, 1, 1, 0.28)
+                                    }
+                                    Rectangle {
+                                        visible: ephemerisThumb.hasCard
+                                        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 7 }
+                                        width: 58; height: 14; radius: 2
+                                        color: Qt.rgba(0.06, 0.08, 0.12, 0.76)
+                                        border.width: 1
+                                        border.color: ephemerisThumb.ephAccent
+                                        Rectangle { anchors.centerIn: parent; width: 34; height: 3; radius: 1; color: Qt.rgba(1, 1, 1, 0.45) }
+                                    }
+                                    Item {
+                                        visible: !ephemerisThumb.hasCard
+                                        anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: 9 }
+                                        width: 46; height: 10
+                                        Rectangle {
+                                            anchors { horizontalCenter: parent.horizontalCenter; top: parent.top }
+                                            width: 18; height: 2; radius: 1; color: Qt.rgba(1, 1, 1, 0.55)
+                                        }
+                                        Rectangle {
+                                            anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                                            height: 1; color: ephemerisThumb.ephAccent
+                                        }
                                     }
                                 }
 

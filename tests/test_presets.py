@@ -60,6 +60,24 @@ class PresetsTests(unittest.TestCase):
                     else:
                         os.environ[k] = v
 
+    def test_ephemeris_observatory_presets_and_styles(self) -> None:
+        all_builtins = presets.load_builtin_presets()
+        self.assertGreater(len(all_builtins), 0)
+        self.assertEqual(all_builtins[0]["id"], "observatory-mono")
+        self.assertNotIn("solar-ephemeris", [p["id"] for p in all_builtins])
+
+        cfg = config.validate_config({})
+        updated = presets.apply_preset_to_config("observatory-mono", cfg)
+        self.assertIsNotNone(updated)
+        assert updated is not None
+        self.assertEqual(updated["sddm"]["layoutMode"], "ephemeris_band")
+        self.assertEqual(updated["sddm"]["clockStyle"], "ephemeris_chart")
+        self.assertFalse(updated["sddm"]["showCard"])
+        self.assertFalse(updated["sddm"]["showAvatar"])
+        self.assertEqual(updated["grub"]["layoutStyle"], "ephemeris_band")
+        self.assertEqual(updated["grub"]["cardTopPct"], 8)
+        self.assertTrue(updated["sddm"]["wallpaperPath"].endswith("assets/wallpapers/observatory-mono.png"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -49,6 +49,7 @@ Rectangle {
     readonly property bool isPixel: lm === "pixel_retro"
     readonly property bool isBrutalist: lm === "brutalist_card"
     readonly property bool isBento: lm === "material_bento"
+    readonly property bool isEphemeris: lm === "ephemeris_band"
     readonly property bool isMinimalBar: inpSt === "minimal_bar"
 
     readonly property int monW: Math.round(Math.min(540, Math.max(310, maxAvailWidth * 0.44)))
@@ -90,6 +91,26 @@ Rectangle {
         Rectangle { anchors.bottom: parent.bottom; anchors.right: parent.right; width: 1; height: Math.round(10 * miniMonitor.ps); color: miniMonitor.accentCol }
     }
 
+    Item {
+        visible: miniMonitor.isEphemeris
+        anchors.fill: parent
+        z: 2
+        Rectangle {
+            x: Math.round(8 * miniMonitor.ps)
+            y: Math.max(4, Math.round(parent.height * 0.03))
+            width: Math.max(20, parent.width - Math.round(16 * miniMonitor.ps))
+            height: 1
+            color: Qt.rgba(miniMonitor.accentCol.r, miniMonitor.accentCol.g, miniMonitor.accentCol.b, 0.35)
+        }
+        Rectangle {
+            x: Math.round(8 * miniMonitor.ps)
+            y: Math.round(parent.height * 0.72)
+            width: Math.max(20, parent.width - Math.round(16 * miniMonitor.ps))
+            height: 1
+            color: Qt.rgba(miniMonitor.accentCol.r, miniMonitor.accentCol.g, miniMonitor.accentCol.b, 0.35)
+        }
+    }
+
     Column {
         id: miniClock
         visible: miniMonitor.showClock
@@ -107,6 +128,7 @@ Rectangle {
             if (miniMonitor.isCorner) return parent.height - height - Math.round(12 * miniMonitor.ps);
             if (miniMonitor.isBento) return Math.round((parent.height - height) / 2);
             if (miniMonitor.isFullSplit) return Math.round(14 * miniMonitor.ps);
+            if (miniMonitor.isEphemeris) return Math.round(8 * miniMonitor.ps);
             if (miniMonitor.isManga) return Math.round(22 * miniMonitor.ps);
             return Math.round(10 * miniMonitor.ps);
         }
@@ -114,10 +136,10 @@ Rectangle {
         Text {
             visible: miniMonitor.showDate && miniMonitor.clkSt !== "vertical_hero" && miniMonitor.clkSt !== "pixel_stacked_duo"
             anchors.horizontalCenter: (miniMonitor.isCorner || miniMonitor.isQuad || miniMonitor.isManga || miniMonitor.isBento) ? undefined : parent.horizontalCenter
-            text: miniMonitor.clkSt === "cyber_telemetry" || miniMonitor.clkSt === "terminal_prompt" ? "[ SYS_CLK // DEC.12 ]" : "Friday, Dec 12"
-            color: miniMonitor.clkSt === "cyber_telemetry" || miniMonitor.clkSt === "terminal_prompt" ? miniMonitor.accentCol : Qt.rgba(miniMonitor.fgCol.r, miniMonitor.fgCol.g, miniMonitor.fgCol.b, 0.85)
+            text: (miniMonitor.clkSt === "cyber_telemetry" || miniMonitor.clkSt === "terminal_prompt" || miniMonitor.clkSt === "ephemeris_chart") ? "[ SYS_CLK // DEC.12 ]" : "Friday, Dec 12"
+            color: (miniMonitor.clkSt === "cyber_telemetry" || miniMonitor.clkSt === "terminal_prompt" || miniMonitor.clkSt === "ephemeris_chart") ? miniMonitor.accentCol : Qt.rgba(miniMonitor.fgCol.r, miniMonitor.fgCol.g, miniMonitor.fgCol.b, 0.85)
             font.pixelSize: Math.max(7, Math.round(6 * miniMonitor.ps))
-            font.family: miniMonitor.clkSt === "cyber_telemetry" || miniMonitor.clkSt === "retro_crt" || miniMonitor.clkSt === "terminal_prompt" || miniMonitor.clkSt === "tape_reel" ? "monospace" : miniMonitor.fontFamily
+            font.family: (miniMonitor.clkSt === "cyber_telemetry" || miniMonitor.clkSt === "retro_crt" || miniMonitor.clkSt === "terminal_prompt" || miniMonitor.clkSt === "tape_reel" || miniMonitor.clkSt === "ephemeris_chart") ? "monospace" : miniMonitor.fontFamily
         }
         Text {
             anchors.horizontalCenter: (miniMonitor.isCorner || miniMonitor.isQuad || miniMonitor.isManga || miniMonitor.isBento) ? undefined : parent.horizontalCenter
@@ -131,7 +153,14 @@ Rectangle {
             color: miniMonitor.clkSt === "pixel_stacked_duo" ? miniMonitor.accentCol : miniMonitor.fgCol
             font.pixelSize: Math.round((12 + (miniMonitor.clockSize - 42) * 0.13) * miniMonitor.ps)
             font.weight: (miniMonitor.clkSt === "editorial_giant" || miniMonitor.clkSt === "minimal_line" || miniMonitor.clkSt === "orbital_ring") ? Font.Light : Font.Bold
-            font.family: miniMonitor.clkSt === "cyber_telemetry" || miniMonitor.clkSt === "retro_crt" || miniMonitor.clkSt === "terminal_prompt" || miniMonitor.clkSt === "tape_reel" ? "monospace" : miniMonitor.clockFontFamily
+            font.family: miniMonitor.clkSt === "cyber_telemetry" || miniMonitor.clkSt === "retro_crt" || miniMonitor.clkSt === "terminal_prompt" || miniMonitor.clkSt === "tape_reel" || miniMonitor.clkSt === "ephemeris_chart" ? "monospace" : miniMonitor.clockFontFamily
+        }
+        Rectangle {
+            visible: miniMonitor.clkSt === "ephemeris_chart"
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.round(56 * miniMonitor.ps)
+            height: 1
+            color: Qt.rgba(miniMonitor.accentCol.r, miniMonitor.accentCol.g, miniMonitor.accentCol.b, 0.55)
         }
     }
 
@@ -148,7 +177,13 @@ Rectangle {
         width: miniMonitor.isFullSplit
                ? Math.round((86 + (miniMonitor.cardWidth - 270) * 0.13) * miniMonitor.ps)
                : (miniMonitor.isMinimalBar ? Math.round(124 * miniMonitor.ps) : Math.round((88 + (miniMonitor.cardWidth - 270) * 0.22) * miniMonitor.ps))
-        height: miniMonitor.isFullSplit ? parent.height : Math.round((miniMonitor.isMinimalBar ? 24 : (miniMonitor.isCorner || miniMonitor.isQuad ? 54 : 74)) * miniMonitor.ps)
+        height: miniMonitor.isFullSplit
+            ? parent.height
+            : Math.round((miniMonitor.isMinimalBar
+                ? 24
+                : (miniMonitor.isEphemeris && (!miniMonitor.showAvatar || miniMonitor.avSt === "hidden")
+                    ? 32
+                    : (miniMonitor.isCorner || miniMonitor.isQuad ? 54 : 74))) * miniMonitor.ps)
         x: {
             if (miniMonitor.isSplitLeft || miniMonitor.isTerminal) return 0;
             if (miniMonitor.isSplitRight) return parent.width - width;
@@ -160,11 +195,12 @@ Rectangle {
         y: {
             if (miniMonitor.isFullSplit) return 0;
             if (miniMonitor.isCorner || miniMonitor.isQuad) return parent.height - height - Math.round(10 * miniMonitor.ps);
+            if (miniMonitor.isEphemeris) return Math.min(parent.height - height - Math.round(12 * miniMonitor.ps), Math.round(parent.height * 0.74));
             if (miniMonitor.isManga) return Math.round(68 * miniMonitor.ps);
             if (miniMonitor.isBento) return Math.round((parent.height - height) / 2);
             return Math.round((parent.height - height) / 2 + (miniMonitor.showClock ? Math.round(14 * miniMonitor.ps) : 0));
         }
-        radius: (miniMonitor.isFullSplit || miniMonitor.isPixel || miniMonitor.isTerminal) ? 0 : ((miniMonitor.isCyber || miniMonitor.isManga) ? Math.round(3 * miniMonitor.ps) : (miniMonitor.isMinimalBar ? Math.round(8 * miniMonitor.ps) : Math.round(miniMonitor.cardRadius * 0.38 * miniMonitor.ps)))
+        radius: (miniMonitor.isFullSplit || miniMonitor.isPixel || miniMonitor.isTerminal) ? 0 : ((miniMonitor.isCyber || miniMonitor.isManga || miniMonitor.isEphemeris) ? Math.round(2 * miniMonitor.ps) : (miniMonitor.isMinimalBar ? Math.round(8 * miniMonitor.ps) : Math.round(miniMonitor.cardRadius * 0.38 * miniMonitor.ps)))
         color: miniMonitor.showCard
                ? Qt.rgba(miniMonitor.cardTintCol.r, miniMonitor.cardTintCol.g, miniMonitor.cardTintCol.b, miniMonitor.cardOpacity)
                : "transparent"

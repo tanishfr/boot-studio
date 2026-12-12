@@ -18,9 +18,9 @@ Customizing Linux boot and login aesthetics usually requires manually editing `/
 
 ## Key Features
 
-- **Presets Gallery**: 6 clean built-in presets (`Frosted Glass Dark`, `Daylight Split Sidebar`, `Editorial Corner`, `Minimal Cardless`, `Midnight Split Dark`, `Monochrome Terminal`) plus user-saved custom snapshots and JSON import/export.
+- **Presets Gallery**: 7 clean built-in presets (`Observatory Monochrome`, `Frosted Glass Dark`, `Daylight Split Sidebar`, `Editorial Corner`, `Minimal Cardless`, `Midnight Split Dark`, `Monochrome Terminal`) plus user-saved custom snapshots and JSON import/export.
 - **Customizable SDDM Qt6 Greeter**:
-  - Live interactive preview card synced with 12 layout modes, 10 clock engines, 8 password input styles, avatar framing, card blur/opacity/radius, custom fonts, cursor themes, and dark/daylight modes.
+  - Live interactive preview card synced with 13 layout modes, 11 clock engines, 8 password input styles, avatar framing, card blur/opacity/radius, custom fonts, cursor themes, and dark/daylight modes.
   - Supports static wallpapers, `.gif` avatars/backdrops, and optional looping `.mp4`/`.webm`/`.mkv` video wallpapers (using `QtMultimedia` when available, with automatic `ffmpeg` still poster fallback).
   - Non-destructive preview launcher using `sddm-greeter-qt6 --test-mode`.
   - Safe display-manager switching that checks for `sddm-greeter-qt6` and valid session `.desktop` files first and saves the prior display manager unit for restoration.

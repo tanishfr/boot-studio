@@ -137,8 +137,8 @@ def normalize_grub_cfg(cfg: dict[str, Any]) -> dict[str, Any]:
         "cardTint": sanitize_hex(raw.get("cardTint"), default_tint),
         "cardRadius": clamp_int(round(raw_radius * scale), 0, 48, 28),
         "cardWidthPct": clamp_int(raw.get("cardWidthPct"), 34, 78, 50),
-        "cardHeightPct": clamp_int(raw.get("cardHeightPct"), 22, 62, 35),
-        "cardTopPct": clamp_int(raw.get("cardTopPct"), 14, 48, 31),
+        "cardHeightPct": clamp_int(raw.get("cardHeightPct"), 18, 62, 35),
+        "cardTopPct": clamp_int(raw.get("cardTopPct"), 6, 68, 31),
         "cardShadow": bool(raw.get("cardShadow", True)),
         "borderColor": sanitize_hex(raw.get("borderColor"), "#ffffff"),
         "borderOpacity": clamp_float(raw.get("borderOpacity"), 0.0, 0.90, 0.22),
@@ -181,8 +181,17 @@ def geometry_for(g: dict[str, Any]) -> tuple[int, int, int, int, int, int, int, 
     hint_w = min(W - max(40, int(round(80 * scale))), max(420, int(round(900 * (W / 2560.0)))))
     hint_h = max(32, int(round(52 * scale)))
     hint_x = (W - hint_w) // 2
-    hint_y = int(round(H * 0.903))
+    hint_y = int(round(H * (0.785 if style == "ephemeris_band" else 0.903)))
     return left_pct, cx, cy, cw, ch, hint_x, hint_y, hint_w, hint_h
+
+
+def _compute_title_top_pct(g: dict[str, Any]) -> int:
+    """Compute top percentage for the GRUB title label without overlapping top rails."""
+    H = g["renderH"]
+    top_pct = g["cardTopPct"]
+    if g["layoutStyle"] == "ephemeris_band" or top_pct < 14:
+        return max(3, top_pct - max(4, round(g["titleSize"] / H * 100) + 2))
+    return max(4, top_pct - max(6, round(g["titleSize"] / H * 100) + 4))
 
 
 def _draw_l_brackets(
@@ -201,13 +210,26 @@ def _draw_l_brackets(
     draw.line([(x1 - arm, y1), (x1, y1), (x1, y1 - arm)], fill=col, width=width)
 
 
+def _draw_ephemeris_reticle(
+    draw: ImageDraw.ImageDraw,
+    x: int,
+    y: int,
+    arm: int,
+    col: tuple[int, int, int, int],
+    width: int = 2,
+) -> None:
+    """Draw a thin vernier crosshair reticle at (x, y)."""
+    draw.line([(x - arm, y), (x + arm, y)], fill=col, width=width)
+    draw.line([(x, y - arm), (x, y + arm)], fill=col, width=width)
+
+
 def build_background(g: dict[str, Any], out_path: str) -> Image.Image:
     W, H = g["renderW"], g["renderH"]
     scale = g["renderScale"]
     _, cx, cy, cw, ch, hint_x, hint_y, hint_w, hint_h = geometry_for(g)
     style = g["layoutStyle"]
     is_light = g["glassMode"] == "light"
-    radius = 2 if style in ("pixel_crt", "cyber_hud") else g["cardRadius"]
+    radius = 2 if style in ("pixel_crt", "cyber_hud", "ephemeris_band") else g["cardRadius"]
 
     with Image.open(g["wallpaperPath"]) as src_im:
         fitted = ImageOps.fit(src_im.convert("RGB"), (W, H), Image.Resampling.LANCZOS)
@@ -268,6 +290,38 @@ def build_background(g: dict[str, Any], out_path: str) -> Image.Image:
         ImageDraw.Draw(card_mask).rounded_rectangle([0, 0, cw - 1, ch - 1], radius=radius, fill=255)
         bg.paste(glass_crop, (cx, cy), card_mask)
 
+    if style == "ephemeris_band":
+        eph_overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        edraw = ImageDraw.Draw(eph_overlay)
+        margin_x = max(24, int(round(56 * scale)))
+        top_rule_y = max(14, int(round(H * 0.024)))
+        low_rule_y = int(round(H * 0.745))
+        line_col = (ar, ag, ab, 90)
+        tick_col = (28, 36, 48, 72) if is_light else (232, 237, 245, 72)
+        reticle_col = (ar, ag, ab, 210)
+        line_w = max(1, int(round(scale)))
+        edraw.line([(margin_x, top_rule_y), (W - margin_x, top_rule_y)], fill=line_col, width=line_w)
+        edraw.line([(margin_x, low_rule_y), (W - margin_x, low_rule_y)], fill=line_col, width=line_w)
+        step = max(24, int(round(48 * scale)))
+        for idx, tx in enumerate(range(margin_x, W - margin_x + 1, step)):
+            tick_h = max(4, int(round((10 if idx % 4 == 0 else 5) * scale)))
+            edraw.line([(tx, top_rule_y), (tx, top_rule_y + tick_h)], fill=tick_col, width=1)
+            edraw.line([(tx, low_rule_y - tick_h), (tx, low_rule_y)], fill=tick_col, width=1)
+        arm = max(6, int(round(10 * scale)))
+        reticle_w = max(1, int(round(2 * scale)))
+        if g["showCard"]:
+            pts = ((cx, cy), (cx + cw, cy), (cx, cy + ch), (cx + cw, cy + ch))
+        else:
+            pts = (
+                (margin_x, top_rule_y),
+                (W - margin_x, top_rule_y),
+                (margin_x, low_rule_y),
+                (W - margin_x, low_rule_y),
+            )
+        for rx, ry in pts:
+            _draw_ephemeris_reticle(edraw, rx, ry, arm, reticle_col, width=reticle_w)
+        bg = Image.alpha_composite(bg, eph_overlay)
+
     if g["hudBrackets"]:
         hud_overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         hdraw = ImageDraw.Draw(hud_overlay)
@@ -291,7 +345,7 @@ def build_background(g: dict[str, Any], out_path: str) -> Image.Image:
     if g["showHintBar"] and g["hintText"]:
         hint_crop = glass_layer.crop((hint_x, hint_y, hint_x + hint_w, hint_y + hint_h))
         hint_border = Image.new("RGBA", (hint_w, hint_h), (0, 0, 0, 0))
-        hr = 4 if style in ("pixel_crt", "cyber_hud") else hint_h // 2
+        hr = 4 if style in ("pixel_crt", "cyber_hud", "ephemeris_band") else hint_h // 2
         ImageDraw.Draw(hint_border).rounded_rectangle(
             [0, 0, hint_w - 1, hint_h - 1],
             radius=hr,
@@ -345,7 +399,7 @@ def _draw_selection_pill(width: int, height: int, g: dict[str, Any]) -> Image.Im
         f_col = (ar, ag, ab, 56 if is_light else 48)
         o_col = (ar, ag, ab, 145)
 
-    r = 2 if style_layout in ("pixel_crt", "cyber_hud") else min(18, max(8, height // 4))
+    r = 2 if style_layout in ("pixel_crt", "cyber_hud", "ephemeris_band") else min(18, max(8, height // 4))
     pdraw.rounded_rectangle([0, 0, width - 1, height - 1], radius=r, fill=f_col, outline=o_col, width=2)
     if g["showAccentBar"]:
         bar_pad = max(14, min(18, height // 3))
@@ -359,7 +413,7 @@ def build_chrome_slices(g: dict[str, Any], out_dir: str) -> None:
     br, bg_c, bb = hex_to_rgb(g["borderColor"])
     tr, tg, tb = hex_to_rgb(g["cardTint"])
     border_a = int(round(g["borderOpacity"] * 255))
-    radius = 2 if g["layoutStyle"] in ("pixel_crt", "cyber_hud") else g["cardRadius"]
+    radius = 2 if g["layoutStyle"] in ("pixel_crt", "cyber_hud", "ephemeris_band") else g["cardRadius"]
 
     card_img = Image.new("RGBA", (180, 180), (0, 0, 0, 0))
     if g["showCard"]:
@@ -488,8 +542,9 @@ def build_theme_txt(g: dict[str, Any], fonts: dict[str, str]) -> str:
     width_pct = g["cardWidthPct"]
     top_pct = g["cardTopPct"]
     height_pct = g["cardHeightPct"]
-    title_top_pct = max(4, top_pct - max(6, round(g["titleSize"] / H * 100) + 4))
-    timeout_top_pct = min(87, top_pct + height_pct + 3)
+    title_top_pct = _compute_title_top_pct(g)
+    timeout_max = 74 if g["layoutStyle"] == "ephemeris_band" else 87
+    timeout_top_pct = min(timeout_max, top_pct + height_pct + 3)
     icon_w = g["iconSize"] if g["showIcons"] else 0
     icon_space = 22 if g["showIcons"] else 0
 
@@ -567,9 +622,10 @@ def build_theme_txt(g: dict[str, Any], fonts: dict[str, str]) -> str:
         ])
 
     if g["showHintBar"] and g["hintText"]:
+        hint_top_pct = "79%" if g["layoutStyle"] == "ephemeris_band" else "91%"
         lines.extend([
             "+ label {",
-            "  top = 91%",
+            f"  top = {hint_top_pct}",
             "  left = 18%",
             "  width = 64%",
             '  align = "center"',
@@ -653,7 +709,7 @@ def render_frosted_preview(bg_rgba: Image.Image, g: dict[str, Any], font_srcs: d
     _, cx, cy, cw, ch, _, hint_y, _, hint_h = geometry_for(g)
     comp = bg_rgba.copy()
     is_light = g["glassMode"] == "light"
-    radius = 2 if g["layoutStyle"] in ("pixel_crt", "cyber_hud") else g["cardRadius"]
+    radius = 2 if g["layoutStyle"] in ("pixel_crt", "cyber_hud", "ephemeris_band") else g["cardRadius"]
 
     if g["showCard"]:
         br, bg_c, bb = hex_to_rgb(g["borderColor"])
@@ -675,7 +731,7 @@ def render_frosted_preview(bg_rgba: Image.Image, g: dict[str, Any], font_srcs: d
     f_hint = _load_pil_font(font_srcs["hint"], g["hintFontSize"])
 
     center_x = cx + cw // 2
-    title_top_pct = max(4, g["cardTopPct"] - max(6, round(g["titleSize"] / H * 100) + 4))
+    title_top_pct = _compute_title_top_pct(g)
     if g["showTitle"] and g["titleText"]:
         tr_c, tg_c, tb_c = hex_to_rgb(g["titleColor"])
         draw.text(

@@ -347,6 +347,7 @@ Item {
                                 { id: "split_right", label: "Split Right Column" },
                                 { id: "cyber_hud", label: "Cyberpunk 2099 HUD" },
                                 { id: "pixel_crt", label: "90s CRT Pixel Terminal" },
+                                { id: "ephemeris_band", label: "Observatory Ephemeris Band" },
                                 { id: "minimal_floating", label: "Minimal Cardless Floating" }
                             ]
                             currentValue: String(root.opt("layoutStyle", "frosted_glass"))
@@ -653,7 +654,7 @@ Item {
                             title: "Card height (% of screen)"
                             keywords: "height geometry menu"
                             searchQuery: root.searchQuery
-                            from: 24; to: 60; stepSize: 1; decimals: 0; suffix: "%"
+                            from: 18; to: 62; stepSize: 1; decimals: 0; suffix: "%"
                             value: Number(root.opt("cardHeightPct", 35))
                             uiScale: root.uiScale
                             onMoved: (v) => studio.setOpt("grub", "cardHeightPct", Math.round(v))
@@ -664,7 +665,7 @@ Item {
                             title: "Card vertical position (% from top)"
                             keywords: "top offset position"
                             searchQuery: root.searchQuery
-                            from: 18; to: 48; stepSize: 1; decimals: 0; suffix: "%"
+                            from: 6; to: 68; stepSize: 1; decimals: 0; suffix: "%"
                             value: Number(root.opt("cardTopPct", 31))
                             uiScale: root.uiScale
                             onMoved: (v) => studio.setOpt("grub", "cardTopPct", Math.round(v))
