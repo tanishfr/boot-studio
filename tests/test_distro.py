@@ -62,6 +62,22 @@ class DistroTests(unittest.TestCase):
             self.assertFalse(info["isGrub2"])
             self.assertEqual(info["type"], "systemd-boot")
 
+    def test_resolve_font_file_monospace_fallbacks(self) -> None:
+        seen_queries: list[str] = []
+
+        def _fake_fc(cmd, **_kwargs) -> str:
+            seen_queries.append(cmd[-1])
+            if cmd[-1] == "DejaVu Sans Mono":
+                return "/tmp/DejaVuSansMono.ttf\n"
+            return ""
+
+        with mock.patch("shutil.which", return_value="/usr/bin/fc-match"), \
+             mock.patch("subprocess.check_output", side_effect=_fake_fc), \
+             mock.patch("os.path.isfile", side_effect=lambda p: p == "/tmp/DejaVuSansMono.ttf"):
+            resolved = distro.resolve_font_file("Adwaita Mono", "Regular", monospace=True)
+            self.assertEqual(resolved, "/tmp/DejaVuSansMono.ttf")
+            self.assertIn("DejaVu Sans Mono", seen_queries)
+
 
 if __name__ == "__main__":
     unittest.main()

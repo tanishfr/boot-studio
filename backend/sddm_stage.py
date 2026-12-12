@@ -182,6 +182,8 @@ def launch_sddm_preview(cfg: dict[str, Any]) -> tuple[bool, str]:
     greeter = detect_sddm_greeter_bin()
     if not greeter:
         return False, "sddm-greeter-qt6 is not installed on this system."
+    if os.path.basename(greeter) != "sddm-greeter-qt6":
+        return False, "Only Qt5 sddm-greeter is installed; Boot Studio requires sddm-greeter-qt6."
     staged_dir = stage_sddm_theme(cfg, test_mode=True)
     env = os.environ.copy()
     cursor = str((cfg.get("sddm") or {}).get("cursorTheme", ""))

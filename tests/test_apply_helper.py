@@ -140,6 +140,7 @@ class ApplyHelperTests(unittest.TestCase):
                 with open(dropin, "r", encoding="utf-8") as f:
                     conf_without = f.read()
                 self.assertIn("CompositorCommand=", conf_without)
+                self.assertIn("kwin_wayland --drm", conf_without)
                 self.assertNotIn("plasma-keyboard", conf_without)
 
                 with mock.patch("shutil.which", side_effect=_fake_which(True)):
@@ -147,6 +148,40 @@ class ApplyHelperTests(unittest.TestCase):
                 with open(dropin, "r", encoding="utf-8") as f:
                     conf_with = f.read()
                 self.assertIn("--inputmethod plasma-keyboard", conf_with)
+
+    def test_switch_dm_updates_and_restores_debian_default_dm(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            def_dm = os.path.join(tmp, "etc_X11/default-display-manager")
+            prev_dm = os.path.join(tmp, "var_lib/previous-dm")
+            prev_def_dm = os.path.join(tmp, "var_lib/previous-default-dm")
+            legacy_dm = os.path.join(tmp, "var_lib/legacy-dm")
+            os.makedirs(os.path.dirname(def_dm), exist_ok=True)
+            with open(def_dm, "w", encoding="utf-8") as f:
+                f.write("/usr/sbin/gdm3\n")
+
+            with mock.patch.object(apply_helper, "DEBIAN_DEFAULT_DM", def_dm), \
+                 mock.patch.object(apply_helper, "PREV_DM_STATE", prev_dm), \
+                 mock.patch.object(apply_helper, "PREV_DEFAULT_DM_STATE", prev_def_dm), \
+                 mock.patch.object(apply_helper, "LEGACY_PREV_DM_STATE", legacy_dm), \
+                 mock.patch.object(apply_helper, "_unit_exists", return_value=True), \
+                 mock.patch.object(apply_helper, "_has_desktop_session", return_value=True), \
+                 mock.patch.object(apply_helper, "apply_sddm"), \
+                 mock.patch("os.path.islink", return_value=True), \
+                 mock.patch("os.path.realpath", return_value="/lib/systemd/system/gdm3.service"), \
+                 mock.patch("subprocess.run") as mock_run, \
+                 mock.patch("shutil.which", side_effect=lambda b: f"/usr/bin/{b}" if b in {"systemctl", "sddm", "sddm-greeter-qt6"} else None):
+                apply_helper.switch_display_manager("switch-dm-sddm", {}, tmp, os.getuid())
+                self.assertTrue(mock_run.called)
+                with open(def_dm, "r", encoding="utf-8") as f:
+                    self.assertEqual(f.read().strip(), "/usr/bin/sddm")
+                with open(prev_def_dm, "r", encoding="utf-8") as f:
+                    self.assertEqual(f.read().strip(), "/usr/sbin/gdm3")
+
+                apply_helper.switch_display_manager("switch-dm-restore", {}, tmp, os.getuid())
+                with open(def_dm, "r", encoding="utf-8") as f:
+                    self.assertEqual(f.read().strip(), "/usr/sbin/gdm3")
+                self.assertFalse(os.path.exists(prev_def_dm))
+                self.assertFalse(os.path.exists(prev_dm))
 
     def test_main_refuses_non_root(self) -> None:
         if os.geteuid() != 0:

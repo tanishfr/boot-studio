@@ -35,6 +35,8 @@ GRUB_DEFAULT = "/etc/default/grub"
 GRUB_BACKUP_DIR = "/var/lib/boot-studio/backups"
 
 PREV_DM_STATE = "/var/lib/boot-studio/previous-dm"
+PREV_DEFAULT_DM_STATE = "/var/lib/boot-studio/previous-default-dm"
+DEBIAN_DEFAULT_DM = "/etc/X11/default-display-manager"
 LEGACY_PREV_DM_STATE = "/var/lib/frosted-boot-studio/previous-dm"
 UNIT_NAME_RE = re.compile(r"^[a-zA-Z0-9_.@-]+\.service$")
 VALID_ACTIONS = {"sddm", "grub", "hardware", "all", "switch-dm-sddm", "switch-dm-restore"}
@@ -213,7 +215,7 @@ def apply_sddm(cfg: dict, caller_home: str, caller_uid: int) -> None:
     lines = ["[General]"]
     if use_wayland:
         lines.append("DisplayServer=wayland")
-        kwin_cmd = "kwin_wayland --no-global-shortcuts --no-lockscreen --locale1"
+        kwin_cmd = "kwin_wayland --drm --no-global-shortcuts --no-lockscreen --locale1"
         if shutil.which("plasma-keyboard"):
             kwin_cmd += " --inputmethod plasma-keyboard"
         if cursor:
@@ -507,6 +509,13 @@ def switch_display_manager(action: str, cfg: dict, caller_home: str, caller_uid:
 
         apply_sddm(cfg, caller_home, caller_uid)
 
+        prev_default_dm = ""
+        if os.path.isfile(DEBIAN_DEFAULT_DM):
+            with open(DEBIAN_DEFAULT_DM, "r", encoding="utf-8") as f:
+                prev_default_dm = f.read().strip()
+            if prev_default_dm and not os.path.isfile(PREV_DEFAULT_DM_STATE):
+                _atomic_write(PREV_DEFAULT_DM_STATE, prev_default_dm + "\n", mode=0o644)
+
         if cur_unit and cur_unit != "sddm.service" and UNIT_NAME_RE.fullmatch(cur_unit):
             if not os.path.isfile(PREV_DM_STATE):
                 _atomic_write(PREV_DM_STATE, cur_unit + "\n", mode=0o644)
@@ -514,9 +523,20 @@ def switch_display_manager(action: str, cfg: dict, caller_home: str, caller_uid:
 
         try:
             subprocess.run(["systemctl", "enable", "--force", "sddm.service"], check=True, capture_output=True, text=True, timeout=15)
+            if os.path.isfile(DEBIAN_DEFAULT_DM):
+                sddm_bin = shutil.which("sddm") or "/usr/bin/sddm"
+                _atomic_write(DEBIAN_DEFAULT_DM, sddm_bin + "\n", mode=0o644)
+            if shutil.which("update-alternatives") and os.path.exists("/usr/lib/X11/displaymanagers/sddm"):
+                subprocess.run(
+                    ["update-alternatives", "--set", "default-displaymanager", "/usr/lib/X11/displaymanagers/sddm"],
+                    timeout=10,
+                    check=False,
+                )
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
             if cur_unit and cur_unit != "sddm.service":
                 subprocess.run(["systemctl", "enable", "--force", cur_unit], timeout=10, check=False)
+            if prev_default_dm and os.path.isfile(DEBIAN_DEFAULT_DM):
+                _atomic_write(DEBIAN_DEFAULT_DM, prev_default_dm + "\n", mode=0o644)
             detail = getattr(exc, "stderr", "") or getattr(exc, "stdout", "") or str(exc)
             raise RuntimeError(f"Failed enabling sddm.service: {detail.strip()}") from exc
         return "Switched login manager to SDDM (takes effect on next reboot)."
@@ -539,7 +559,20 @@ def switch_display_manager(action: str, cfg: dict, caller_home: str, caller_uid:
             raise RuntimeError("No previous login manager unit (GDM/LightDM) found to restore.")
         subprocess.run(["systemctl", "disable", "sddm.service"], timeout=10, check=False)
         subprocess.run(["systemctl", "enable", "--force", target_unit], check=True, timeout=15)
-        for state_p in (PREV_DM_STATE, LEGACY_PREV_DM_STATE):
+        dm_short = target_unit.removesuffix(".service")
+        if os.path.isfile(DEBIAN_DEFAULT_DM):
+            restored_bin = ""
+            if os.path.isfile(PREV_DEFAULT_DM_STATE):
+                with open(PREV_DEFAULT_DM_STATE, "r", encoding="utf-8") as f:
+                    restored_bin = f.read().strip()
+            if not restored_bin:
+                restored_bin = shutil.which(dm_short) or (f"/usr/sbin/{dm_short}" if os.path.isfile(f"/usr/sbin/{dm_short}") else "")
+            if restored_bin:
+                _atomic_write(DEBIAN_DEFAULT_DM, restored_bin + "\n", mode=0o644)
+        suse_alt = f"/usr/lib/X11/displaymanagers/{dm_short}"
+        if shutil.which("update-alternatives") and os.path.exists(suse_alt):
+            subprocess.run(["update-alternatives", "--set", "default-displaymanager", suse_alt], timeout=10, check=False)
+        for state_p in (PREV_DM_STATE, PREV_DEFAULT_DM_STATE, LEGACY_PREV_DM_STATE):
             if os.path.isfile(state_p):
                 os.remove(state_p)
         return f"Restored login manager to {target_unit} (takes effect on next reboot)."

@@ -394,7 +394,7 @@ def build_fonts(g: dict[str, Any], out_dir: str) -> tuple[dict[str, str], dict[s
     title_src = resolve_font_file(g["titleFont"], "Medium")
     item_src = resolve_font_file(g["itemFont"], "Medium")
     hint_src = resolve_font_file("Space Grotesk", "Medium")
-    mono_src = resolve_font_file("Adwaita Mono", "Regular")
+    mono_src = resolve_font_file("Adwaita Mono", "Regular", monospace=True)
 
     fallback_pf2_name = "Unknown Regular 16"
     mkfont_path = shutil.which(env.mkfont_bin)

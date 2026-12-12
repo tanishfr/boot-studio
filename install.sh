@@ -45,7 +45,7 @@ fi
 
 install_dependencies() {
     local need_py=0 need_qt_or_tools=0
-    python3 -c "import PySide6.QtQuick, PySide6.QtSvg, PIL" >/dev/null 2>&1 || need_py=1
+    python3 -c "import PySide6.QtQuick, PySide6.QtSvg, PIL, dbus; from gi.repository import GLib" >/dev/null 2>&1 || need_py=1
     command -v sddm-greeter-qt6 >/dev/null 2>&1 || need_qt_or_tools=1
     command -v brightnessctl >/dev/null 2>&1 || need_qt_or_tools=1
     command -v pkexec >/dev/null 2>&1 || need_qt_or_tools=1
@@ -62,14 +62,14 @@ install_dependencies() {
     local yopts=()
     if command -v dnf >/dev/null 2>&1; then
         [ "$AUTO_YES" -eq 1 ] && yopts=(-y)
-        dnf install "${yopts[@]}" python3-pyside6 python3-pillow sddm qt6-qtsvg qt6-qtdeclarative qt6-qtmultimedia grub2-tools brightnessctl ffmpeg polkit
+        dnf install "${yopts[@]}" python3-pyside6 python3-pillow python3-dbus python3-gobject sddm layer-shell-qt qt6-qtsvg qt6-qtdeclarative qt6-qtmultimedia grub2-tools brightnessctl ffmpeg polkit
     elif command -v pacman >/dev/null 2>&1; then
         [ "$AUTO_YES" -eq 1 ] && yopts=(--noconfirm)
-        pacman -S --needed "${yopts[@]}" pyside6 python-pillow sddm qt6-svg qt6-declarative qt6-multimedia-ffmpeg grub brightnessctl ffmpeg polkit
+        pacman -S --needed "${yopts[@]}" pyside6 python-pillow python-dbus python-gobject sddm layer-shell-qt qt6-svg qt6-declarative qt6-multimedia-ffmpeg grub brightnessctl ffmpeg polkit
     elif command -v apt-get >/dev/null 2>&1; then
         [ "$AUTO_YES" -eq 1 ] && yopts=(-y)
         apt-get update
-        apt-get install "${yopts[@]}" python3-pil sddm grub-common brightnessctl ffmpeg libegl1 || true
+        apt-get install "${yopts[@]}" python3-pil python3-dbus python3-gi sddm grub-common brightnessctl ffmpeg libegl1 || true
         if apt-cache show polkitd >/dev/null 2>&1; then
             apt-get install "${yopts[@]}" polkitd || true
         elif apt-cache show policykit-1 >/dev/null 2>&1; then
@@ -78,6 +78,7 @@ install_dependencies() {
         for pkg in \
             libqt6svg6 \
             libxcb-cursor0 \
+            liblayershellqtinterface6 \
             qml6-module-qtquick-controls \
             qml6-module-qtquick-layouts \
             qml6-module-qtquick-shapes \
@@ -99,7 +100,7 @@ install_dependencies() {
         fi
     elif command -v zypper >/dev/null 2>&1; then
         [ "$AUTO_YES" -eq 1 ] && yopts=(-y)
-        zypper install "${yopts[@]}" python3-pyside6 python3-Pillow sddm-qt6 qt6-declarative-imports libQt6Svg6 qt6-multimedia-imports grub2 brightnessctl ffmpeg polkit
+        zypper install "${yopts[@]}" python3-pyside6 python3-Pillow python3-dbus-python python3-gobject sddm-qt6 layer-shell-qt6 qt6-declarative-imports libQt6Svg6 qt6-multimedia-imports grub2 brightnessctl ffmpeg polkit
     else
         echo "Warning: Could not detect dnf/pacman/apt-get/zypper. Please install PySide6, Pillow, Qt6 Quick/Effects, sddm, grub2 tools, and polkit manually." >&2
     fi

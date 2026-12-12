@@ -164,7 +164,10 @@ score_backlight_candidate() {
 detect_device() {
     TARGET_CONN="${1:-}"
     local debug_mode="${2:-0}"
-    [ -d "$BACKLIGHT_DIR" ] || return 1
+    if [ ! -d "$BACKLIGHT_DIR" ]; then
+        [ "$debug_mode" -eq 1 ] && printf 'Selected: none (score=-1, max=-1)\n'
+        return 1
+    fi
     scan_internal_connectors
 
     local best_dev="" best_score=-1 best_max=-1

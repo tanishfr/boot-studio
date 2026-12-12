@@ -920,6 +920,7 @@ Item {
                     SwitchRow {
                         tabActive: root.tabOn("system")
                         title: "Fedora menu auto-hide in single-OS mode"
+                        description: "Sets menu_auto_hide in grubenv (Fedora GRUB2 patch; use Timeout Style = Hidden on other distros)"
                         keywords: "auto hide fedora grubenv"
                         searchQuery: root.searchQuery
                         checked: Boolean(root.opt("menuAutoHide", false))

@@ -64,9 +64,17 @@ for prev_file in /var/lib/boot-studio/previous-dm /var/lib/frosted-boot-studio/p
         if [ -n "$PREV_DM" ] && [ "$PREV_DM" != "sddm.service" ]; then
             systemctl disable sddm.service 2>/dev/null || true
             systemctl enable --force "$PREV_DM" 2>/dev/null || true
+            PREV_SHORT="${PREV_DM%.service}"
+            if command -v update-alternatives >/dev/null 2>&1 && [ -e "/usr/lib/X11/displaymanagers/$PREV_SHORT" ]; then
+                update-alternatives --set default-displaymanager "/usr/lib/X11/displaymanagers/$PREV_SHORT" 2>/dev/null || true
+            fi
         fi
     fi
 done
+if [ -f /var/lib/boot-studio/previous-default-dm ] && [ -f /etc/X11/default-display-manager ]; then
+    PREV_DEF_DM="$(tr -d '[:space:]' < /var/lib/boot-studio/previous-default-dm)"
+    [ -n "$PREV_DEF_DM" ] && printf '%s\n' "$PREV_DEF_DM" > /etc/X11/default-display-manager
+fi
 rm -rf /var/lib/boot-studio /var/lib/frosted-boot-studio
 rm -f /usr/local/bin/boot-studio /usr/local/bin/frosted-boot-studio
 rm -f /usr/local/libexec/boot-studio-apply /usr/local/libexec/boot-studio-brightness-ctl /usr/local/libexec/boot-studio-brightness \

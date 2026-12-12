@@ -77,9 +77,14 @@ def detect_grub_env() -> GrubEnv:
     )
 
 
-def resolve_font_file(pattern: str, style: str = "Medium") -> str:
+def resolve_font_file(pattern: str, style: str = "Medium", monospace: bool = False) -> str:
     """Finds a usable .ttf/.otf font file across Linux distros via fc-match."""
-    queries = [f"{pattern}:style={style}", f"{pattern}:style=Regular", pattern, "DejaVu Sans", "Liberation Sans", "Noto Sans"]
+    fallbacks = (
+        ["DejaVu Sans Mono", "Liberation Mono", "Noto Sans Mono", "monospace", "DejaVu Sans"]
+        if monospace
+        else ["DejaVu Sans", "Liberation Sans", "Noto Sans"]
+    )
+    queries = [f"{pattern}:style={style}", f"{pattern}:style=Regular", pattern, *fallbacks]
     if shutil.which("fc-match"):
         for q in queries:
             try:

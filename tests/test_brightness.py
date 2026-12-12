@@ -92,6 +92,9 @@ class BrightnessTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             res = subprocess.run([CTL_SH, "--sysfs-root", tmp, "device"], capture_output=True, text=True)
             self.assertEqual(res.returncode, 1)
+            dbg = subprocess.run([CTL_SH, "--sysfs-root", tmp, "debug"], capture_output=True, text=True)
+            self.assertEqual(dbg.returncode, 1)
+            self.assertIn("Selected: none (score=-1, max=-1)", dbg.stdout)
 
     def test_daemon_finds_input_devices_and_decodes_events(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

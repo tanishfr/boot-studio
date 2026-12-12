@@ -53,6 +53,11 @@ class GrubAndSddmTests(unittest.TestCase):
             self.assertFalse(ok)
             self.assertIn("not installed", msg)
 
+        with mock.patch("backend.sddm_stage.detect_sddm_greeter_bin", return_value="/usr/bin/sddm-greeter"):
+            ok, msg = sddm_stage.launch_sddm_preview(config.validate_config({}))
+            self.assertFalse(ok)
+            self.assertIn("Qt5", msg)
+
     def test_grub_builder_renders_composite_preview_and_theme_txt(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             old_cfg = os.environ.get("XDG_CONFIG_HOME")
