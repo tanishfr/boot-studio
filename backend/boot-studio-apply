@@ -1,0 +1,604 @@
+#!/usr/bin/env python3
+"""Privileged Polkit root helper for Boot Studio (portable across Linux distros & users)."""
+
+from __future__ import annotations
+
+import datetime
+import json
+import os
+import pwd
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+# Prevent current-directory or user-site shadowing when invoked under root via pkexec
+if os.geteuid() == 0:
+    sys.path = [p for p in sys.path if p and p.startswith(("/usr/", "/lib", "/opt/"))]
+
+ALLOWED_THEME_EXTENSIONS = {
+    ".qml", ".js", ".conf", ".desktop", ".txt", ".pf2",
+    ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg",
+    ".mp4", ".webm", ".mov", ".mkv", ".m4v", "",
+}
+CURSOR_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
+_INSTALLED_DATA = "/usr/local/share/boot-studio"
+_REPO_DATA = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SYS_DATA_DIR = _INSTALLED_DATA if os.path.isdir(_INSTALLED_DATA) else _REPO_DATA
+SDDM_DEST_THEME = "/usr/share/sddm/themes/boot-studio"
+SDDM_DROPIN = "/etc/sddm.conf.d/10-boot-studio.conf"
+LEGACY_SDDM_DROPIN = "/etc/sddm.conf.d/10-frosted-boot-studio.conf"
+GRUB_DEFAULT = "/etc/default/grub"
+GRUB_BACKUP_DIR = "/var/lib/boot-studio/backups"
+
+PREV_DM_STATE = "/var/lib/boot-studio/previous-dm"
+LEGACY_PREV_DM_STATE = "/var/lib/frosted-boot-studio/previous-dm"
+UNIT_NAME_RE = re.compile(r"^[a-zA-Z0-9_.@-]+\.service$")
+VALID_ACTIONS = {"sddm", "grub", "hardware", "all", "switch-dm-sddm", "switch-dm-restore"}
+
+
+def _atomic_write(dst_path: str, content: str, mode: int = 0o644) -> None:
+    parent = os.path.dirname(dst_path)
+    os.makedirs(parent, mode=0o755, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{os.path.basename(dst_path)}.", dir=parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(content)
+        os.chmod(tmp_name, mode)
+        os.replace(tmp_name, dst_path)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
+
+
+def detect_grub() -> tuple[str, str, str, str]:
+    mkconfig = shutil.which("grub2-mkconfig") or shutil.which("grub-mkconfig") or "grub-mkconfig"
+    editenv = shutil.which("grub2-editenv") or shutil.which("grub-editenv") or "grub-editenv"
+    grub_dir = "/boot/grub2" if os.path.isdir("/boot/grub2") or "grub2" in mkconfig else "/boot/grub"
+    grub_cfg = os.path.join(grub_dir, "grub.cfg")
+    if grub_dir == "/boot/grub2" and not os.path.isfile(grub_cfg):
+        for cand in ("/boot/efi/EFI/fedora/grub.cfg", "/boot/efi/EFI/centos/grub.cfg", "/boot/efi/EFI/rocky/grub.cfg"):
+            if os.path.isfile(cand) and os.path.getsize(cand) > 1024:
+                grub_cfg = cand
+                break
+    return mkconfig, editenv, grub_dir, grub_cfg
+
+
+def _copy_fd_safely(src_path: str, dst_path: str, expected_uid: int | None) -> None:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(src_path, flags)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return
+        if expected_uid is not None and st.st_uid != expected_uid:
+            raise PermissionError(f"Untrusted file owner for {src_path}")
+        with os.fdopen(fd, "rb") as src_f:
+            fd = -1
+            with open(dst_path, "wb") as dst_f:
+                shutil.copyfileobj(src_f, dst_f)
+        os.chown(dst_path, 0, 0)
+        os.chmod(dst_path, 0o644)
+    finally:
+        if fd >= 0:
+            os.close(fd)
+
+
+def copy_validated_tree(src_dir: str, dst_dir: str, expected_uid: int | None = None) -> None:
+    if os.path.islink(src_dir) or not os.path.isdir(src_dir):
+        raise FileNotFoundError(f"Missing or invalid theme directory: {src_dir}")
+    if expected_uid is not None and os.lstat(src_dir).st_uid != expected_uid:
+        raise PermissionError(f"Untrusted directory owner for {src_dir}")
+
+    os.makedirs(os.path.dirname(dst_dir), mode=0o755, exist_ok=True)
+    shutil.rmtree(dst_dir, ignore_errors=True)
+    os.makedirs(dst_dir, mode=0o755, exist_ok=True)
+
+    for root, dirs, files in os.walk(src_dir, followlinks=False):
+        if os.path.islink(root):
+            continue
+        dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(root, d))]
+        rel = os.path.relpath(root, src_dir)
+        target_root = dst_dir if rel == "." else os.path.join(dst_dir, rel)
+        os.makedirs(target_root, mode=0o755, exist_ok=True)
+        os.chown(target_root, 0, 0)
+        os.chmod(target_root, 0o755)
+        for fn in files:
+            ext = os.path.splitext(fn)[1].lower()
+            if ext not in ALLOWED_THEME_EXTENSIONS:
+                continue
+            sp = os.path.join(root, fn)
+            if os.path.islink(sp):
+                continue
+            _copy_fd_safely(sp, os.path.join(target_root, fn), expected_uid)
+
+
+def caller_home_and_uid() -> tuple[str, int]:
+    uid_s = os.environ.get("PKEXEC_UID") or os.environ.get("SUDO_UID")
+    if uid_s and uid_s.isdigit():
+        uid = int(uid_s)
+        return pwd.getpwuid(uid).pw_dir, uid
+    return os.path.expanduser("~"), os.getuid()
+
+
+def resolve_caller_staged_file(arg_path: str | None) -> tuple[dict, str, int]:
+    home, uid = caller_home_and_uid()
+    allowed_roots = [
+        Path(os.path.join(home, ".local/state/boot-studio")).resolve(),
+        Path(os.path.join(home, ".local/state/frosted-boot-studio")).resolve(),
+        Path(os.path.join(home, ".config/boot-studio")).resolve(),
+        Path(os.path.join(home, ".config/frosted-boot-studio")).resolve(),
+    ]
+    target = Path(arg_path or os.path.join(home, ".config/boot-studio/settings.json")).resolve()
+
+    if not any(target.is_relative_to(root) for root in allowed_roots) or not target.is_file():
+        raise PermissionError(f"Config path outside caller XDG dir: {target}")
+    if target.stat().st_uid != uid and uid != 0:
+        raise PermissionError("Config file is not owned by invoking user")
+    with open(target, "r", encoding="utf-8") as f:
+        loaded = json.load(f)
+    if not isinstance(loaded, dict):
+        raise ValueError("Settings file must contain a JSON object.")
+    return loaded, home, uid
+
+
+def _sanitize_cursor(raw: object) -> str:
+    val = str(raw or "").strip()
+    if val.lower() == "default" or not val:
+        return ""
+    return val if CURSOR_RE.fullmatch(val) else "Bibata-Modern-Ice"
+
+
+def _sddm_home() -> str | None:
+    try:
+        d = pwd.getpwnam("sddm").pw_dir
+        return d if os.path.isdir(d) else None
+    except KeyError:
+        return "/var/lib/sddm" if os.path.isdir("/var/lib/sddm") else None
+
+
+def _sync_sddm_kcminputrc(cursor: str, numlock: str, enforce_numlock: bool) -> str | None:
+    sddm_home = _sddm_home()
+    if not sddm_home:
+        return None
+    kcm_dir = os.path.join(sddm_home, ".config")
+    kcm_rc = os.path.join(kcm_dir, "kcminputrc")
+    os.makedirs(kcm_dir, mode=0o755, exist_ok=True)
+    kcm_lines: list[str] = []
+    if cursor:
+        kcm_lines.extend(["[Mouse]", f"cursorTheme={cursor}", "cursorSize=24", ""])
+    if enforce_numlock:
+        nl_kwin = {"on": 0, "off": 1, "none": 2}.get(numlock, 0)
+        kcm_lines.extend(["[Keyboard]", f"NumLock={nl_kwin}", ""])
+    _atomic_write(kcm_rc, "\n".join(kcm_lines), mode=0o644)
+    try:
+        pw = pwd.getpwnam("sddm")
+        os.chown(kcm_dir, pw.pw_uid, pw.pw_gid)
+        os.chown(kcm_rc, pw.pw_uid, pw.pw_gid)
+    except KeyError:
+        pass
+    return kcm_dir
+
+
+def _sddm_ready() -> bool:
+    has_sddm = bool(shutil.which("sddm") or _unit_exists("sddm.service"))
+    return has_sddm and bool(shutil.which("sddm-greeter-qt6"))
+
+
+def apply_sddm(cfg: dict, caller_home: str, caller_uid: int) -> None:
+    if not (shutil.which("sddm") or _unit_exists("sddm.service")):
+        raise RuntimeError("SDDM is not installed on this system. Existing login manager was not altered.")
+    if not shutil.which("sddm-greeter-qt6"):
+        raise RuntimeError("SDDM Qt6 greeter (sddm-greeter-qt6) is not installed on this system.")
+
+    s = dict(cfg.get("sddm") or {})
+    staged_theme = os.path.realpath(os.path.join(caller_home, ".local/state/boot-studio/sddm/boot-studio"))
+    copy_validated_tree(staged_theme, SDDM_DEST_THEME, expected_uid=caller_uid if caller_uid != 0 else None)
+
+    cursor = _sanitize_cursor(s.get("cursorTheme", "Bibata-Modern-Ice"))
+    hidpi = "true" if bool(s.get("enableHiDPI", True)) else "false"
+    numlock = str(s.get("numlock", "on"))
+    if numlock not in {"on", "off", "none"}:
+        numlock = "on"
+
+    use_wayland = shutil.which("kwin_wayland") is not None
+    greeter_env = "QT_WAYLAND_SHELL_INTEGRATION=layer-shell" if use_wayland else ""
+    if cursor and use_wayland:
+        greeter_env += f",XCURSOR_THEME={cursor},XCURSOR_SIZE=24"
+
+    lines = ["[General]"]
+    if use_wayland:
+        lines.append("DisplayServer=wayland")
+        kwin_cmd = "kwin_wayland --no-global-shortcuts --no-lockscreen --inputmethod plasma-keyboard --locale1"
+        if cursor:
+            kwin_cmd = f"/usr/bin/env XCURSOR_THEME={cursor} XCURSOR_SIZE=24 {kwin_cmd}"
+        lines.extend([
+            f"EnableHiDPI={hidpi}",
+            f"Numlock={numlock}",
+            f"GreeterEnvironment={greeter_env}",
+            "",
+            "[Wayland]",
+            f"CompositorCommand={kwin_cmd}",
+        ])
+    else:
+        lines.extend([f"EnableHiDPI={hidpi}", f"Numlock={numlock}"])
+
+    lines.extend([
+        "",
+        "[Theme]",
+        "Current=boot-studio",
+        "ThemeDir=/usr/share/sddm/themes",
+        f"CursorTheme={cursor}" if cursor else "#CursorTheme=",
+        "CursorSize=24",
+        "EnableAvatars=true",
+        "",
+        "[Users]",
+        "RememberLastUser=true",
+        "RememberLastSession=true",
+    ])
+    _atomic_write(SDDM_DROPIN, "\n".join(lines) + "\n", mode=0o644)
+    if os.path.isfile(LEGACY_SDDM_DROPIN):
+        os.remove(LEGACY_SDDM_DROPIN)
+
+    hw = dict(cfg.get("hardware") or {})
+    kcm_dir = _sync_sddm_kcminputrc(cursor, numlock, bool(hw.get("enforceWaylandNumLock", True)))
+    if shutil.which("restorecon"):
+        targets = [SDDM_DEST_THEME, "/etc/sddm.conf.d"] + ([kcm_dir] if kcm_dir else [])
+        subprocess.run(["restorecon", "-RF", *targets], timeout=10, check=False)
+
+
+def _prune_old_backups(backup_dir: str, keep: int = 10) -> None:
+    try:
+        entries = sorted(
+            f for f in os.listdir(backup_dir)
+            if f.startswith("grub.bak.")
+        )
+        for stale in entries[:-keep]:
+            os.remove(os.path.join(backup_dir, stale))
+    except OSError:
+        pass
+
+
+def update_etc_default_grub(
+    desired: list[tuple[str, str]],
+    remove_keys: set[str] | None = None,
+    grub_default_path: str = GRUB_DEFAULT,
+    backup_dir: str = GRUB_BACKUP_DIR,
+) -> str:
+    os.makedirs(backup_dir, mode=0o755, exist_ok=True)
+    orig_bak = os.path.join(backup_dir, "grub.orig")
+    if not os.path.exists(orig_bak) and os.path.isfile(grub_default_path):
+        shutil.copy2(grub_default_path, orig_bak)
+
+    ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+    bak_path = os.path.join(backup_dir, f"grub.bak.{ts}")
+    shutil.copy2(grub_default_path, bak_path)
+    _prune_old_backups(backup_dir)
+
+    with open(grub_default_path, "r", encoding="utf-8") as f:
+        raw_lines = f.read().splitlines()
+
+    desired_map = dict(desired)
+    remove_keys = remove_keys or set()
+    seen: set[str] = set()
+    out: list[str] = []
+    assign_re = re.compile(r"^(#\s*)?(?:export\s+)?([A-Z0-9_]+)\s*=")
+
+    for line in raw_lines:
+        stripped = line.strip()
+        m = assign_re.match(stripped)
+        if not m:
+            out.append(line)
+            continue
+        is_comment, key = bool(m.group(1)), m.group(2)
+
+        if key == "RUB_TIMEOUT":
+            if "GRUB_TIMEOUT" in desired_map and "GRUB_TIMEOUT" not in seen:
+                out.append(f'GRUB_TIMEOUT={desired_map["GRUB_TIMEOUT"]}')
+                seen.add("GRUB_TIMEOUT")
+            continue
+
+        if key in remove_keys:
+            if is_comment:
+                out.append(line)
+            continue
+
+        if key in desired_map:
+            if not is_comment:
+                if key not in seen:
+                    out.append(f"{key}={desired_map[key]}")
+                    seen.add(key)
+            else:
+                # Preserve prose comments, replace commented direct sample key=val once if not yet set
+                if line.lstrip().startswith(f"#{key}=") and key not in seen:
+                    out.append(f"{key}={desired_map[key]}")
+                    seen.add(key)
+                else:
+                    out.append(line)
+        else:
+            out.append(line)
+
+    for k, v in desired:
+        if k not in seen:
+            out.append(f"{k}={v}")
+
+    _atomic_write(grub_default_path, "\n".join(out) + "\n", mode=0o644)
+    return bak_path
+
+
+def _grub2_available(mkconfig: str) -> bool:
+    if os.path.exists("/run/ostree-booted"):
+        return False
+    return os.path.isfile(GRUB_DEFAULT) and bool(shutil.which(mkconfig)) and (os.path.isdir("/boot/grub2") or os.path.isdir("/boot/grub"))
+
+
+def apply_grub(cfg: dict, caller_home: str, caller_uid: int) -> None:
+    if os.path.exists("/run/ostree-booted"):
+        raise RuntimeError("Immutable OSTree/Atomic OS detected; /etc/default/grub is not modified directly.")
+    mkconfig, editenv, grub_dir, grub_cfg = detect_grub()
+    if not _grub2_available(mkconfig):
+        raise RuntimeError("Standard GRUB2 configuration (/etc/default/grub or grub-mkconfig) was not found on this device.")
+
+    g = dict(cfg.get("grub") or {})
+    preset = str(g.get("presetTheme", "boot-studio"))
+    if preset == "macos-frosted":
+        preset = "boot-studio"
+    themes_dir = os.path.join(grub_dir, "themes")
+
+    if preset == "boot-studio":
+        staged_dir = os.path.realpath(os.path.join(caller_home, ".local/state/boot-studio/grub/boot-studio"))
+        dst_dir = os.path.join(themes_dir, "boot-studio")
+        copy_validated_tree(staged_dir, dst_dir, expected_uid=caller_uid if caller_uid != 0 else None)
+    else:
+        src_dir = next(
+            (
+                os.path.join(base, entry)
+                for base in ("/usr/share/grub/themes", "/usr/share/grub2/themes", themes_dir)
+                if os.path.isdir(base)
+                for entry in os.listdir(base)
+                if entry.lower() == preset.lower() and os.path.isfile(os.path.join(base, entry, "theme.txt"))
+            ),
+            None,
+        )
+        if not src_dir:
+            raise FileNotFoundError(f"Built-in GRUB theme not found: {preset}")
+        dst_dir = os.path.join(themes_dir, os.path.basename(src_dir))
+        if os.path.realpath(src_dir) != os.path.realpath(dst_dir):
+            copy_validated_tree(src_dir, dst_dir, expected_uid=None)
+
+    unicode_dst = os.path.join(grub_dir, "fonts/unicode.pf2")
+    if not os.path.isfile(unicode_dst):
+        for cand in ("/usr/share/grub/unicode.pf2", "/usr/share/grub2/unicode.pf2"):
+            if os.path.isfile(cand):
+                os.makedirs(os.path.dirname(unicode_dst), mode=0o755, exist_ok=True)
+                shutil.copy2(cand, unicode_dst)
+                os.chmod(unicode_dst, 0o644)
+                break
+
+    try:
+        timeout = max(0, min(60, int(g.get("timeout", 5))))
+    except (TypeError, ValueError):
+        timeout = 5
+    t_style = str(g.get("timeoutStyle", "menu"))
+    if t_style not in {"menu", "countdown", "hidden"}:
+        t_style = "menu"
+    gfx = str(g.get("gfxMode", "auto")).strip() or "auto"
+    if not re.fullmatch(r"[0-9a-zA-Z,x_]+", gfx):
+        gfx = "auto"
+
+    remember_last = bool(g.get("rememberLastEntry", False))
+    desired = [
+        ("GRUB_TIMEOUT", str(timeout)),
+        ("GRUB_TIMEOUT_STYLE", t_style),
+        ("GRUB_DEFAULT", "saved" if remember_last else "0"),
+        ("GRUB_TERMINAL_OUTPUT", '"gfxterm"'),
+        ("GRUB_GFXMODE", f'"{gfx}"'),
+        ("GRUB_GFXPAYLOAD_LINUX", '"keep"'),
+        ("GRUB_THEME", f'"{os.path.join(dst_dir, "theme.txt")}"'),
+        ("GRUB_DISABLE_OS_PROBER", "false" if g.get("osProber", True) else "true"),
+    ]
+    rem = set() if remember_last else {"GRUB_SAVEDEFAULT"}
+    if remember_last:
+        desired.append(("GRUB_SAVEDEFAULT", "true"))
+
+    bak_path = update_etc_default_grub(desired, remove_keys=rem)
+    grubenv_path = os.path.join(grub_dir, "grubenv")
+    if shutil.which(editenv) and os.path.isfile(grubenv_path) and (g.get("menuAutoHide", False) or os.path.isfile("/etc/fedora-release")):
+        subprocess.run(
+            [editenv, grubenv_path, "set", f"menu_auto_hide={'1' if g.get('menuAutoHide', False) else '0'}"],
+            timeout=10,
+            check=False,
+        )
+
+    try:
+        subprocess.run([mkconfig, "-o", grub_cfg], check=True, capture_output=True, text=True, timeout=60)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        if os.path.isfile(bak_path):
+            shutil.copy2(bak_path, GRUB_DEFAULT)
+            os.chmod(GRUB_DEFAULT, 0o644)
+        detail = getattr(exc, "stderr", "") or getattr(exc, "stdout", "") or str(exc)
+        raise RuntimeError(f"grub-mkconfig failed and /etc/default/grub was restored: {detail.strip()}") from exc
+
+    if shutil.which("restorecon"):
+        subprocess.run(["restorecon", "-RF", themes_dir, GRUB_DEFAULT, grub_cfg], timeout=10, check=False)
+
+
+def _has_internal_backlight() -> bool:
+    bl_dir = "/sys/class/backlight"
+    if not os.path.isdir(bl_dir):
+        return False
+    return any(os.path.isdir(os.path.join(bl_dir, e)) for e in os.listdir(bl_dir))
+
+
+def apply_hardware(cfg: dict) -> None:
+    s = dict(cfg.get("sddm") or {})
+    hw = dict(cfg.get("hardware") or {})
+    cursor = _sanitize_cursor(s.get("cursorTheme", "Bibata-Modern-Ice"))
+    numlock = str(s.get("numlock", "on"))
+    if numlock not in {"on", "off", "none"}:
+        numlock = "on"
+    kcm_dir = _sync_sddm_kcminputrc(cursor, numlock, bool(hw.get("enforceWaylandNumLock", True)))
+    if kcm_dir and shutil.which("restorecon"):
+        subprocess.run(["restorecon", "-RF", kcm_dir], timeout=10, check=False)
+
+    legacy_unit = "/etc/systemd/system/fbs-sddm-brightness.service"
+    if os.path.isfile(legacy_unit):
+        subprocess.run(["systemctl", "disable", "--now", "fbs-sddm-brightness.service"], timeout=10, check=False)
+        os.remove(legacy_unit)
+
+    unit_name = "boot-studio-brightness.service"
+    unit_dst = f"/etc/systemd/system/{unit_name}"
+    if hw.get("installBrightnessDaemon", True) and _has_internal_backlight():
+        src_unit = os.path.join(SYS_DATA_DIR, "backend/sddm-brightness.service")
+        src_ctl = os.path.join(SYS_DATA_DIR, "backend/brightness_ctl.sh")
+        src_daemon = os.path.join(SYS_DATA_DIR, "backend/sddm_brightness_daemon.py")
+        if all(os.path.isfile(p) for p in (src_unit, src_ctl, src_daemon)):
+            os.makedirs("/usr/local/libexec", mode=0o755, exist_ok=True)
+            shutil.copy2(src_ctl, "/usr/local/libexec/boot-studio-brightness-ctl")
+            os.chmod("/usr/local/libexec/boot-studio-brightness-ctl", 0o755)
+            shutil.copy2(src_daemon, "/usr/local/libexec/boot-studio-brightness")
+            os.chmod("/usr/local/libexec/boot-studio-brightness", 0o755)
+            shutil.copy2(src_unit, unit_dst)
+            os.chmod(unit_dst, 0o644)
+            if shutil.which("restorecon"):
+                subprocess.run(
+                    ["restorecon", "-RF", "/usr/local/libexec/boot-studio-brightness-ctl", "/usr/local/libexec/boot-studio-brightness", unit_dst],
+                    timeout=10,
+                    check=False,
+                )
+            subprocess.run(["systemctl", "daemon-reload"], timeout=10, check=False)
+            subprocess.run(["systemctl", "enable", "--now", unit_name], timeout=10, check=False)
+    elif os.path.isfile(unit_dst):
+        subprocess.run(["systemctl", "disable", "--now", unit_name], timeout=10, check=False)
+
+
+def _unit_exists(unit_name: str) -> bool:
+    return any(
+        os.path.exists(os.path.join(d, unit_name))
+        for d in ("/etc/systemd/system", "/usr/lib/systemd/system", "/lib/systemd/system")
+    )
+
+
+def _has_desktop_session() -> bool:
+    for sdir in ("/usr/share/wayland-sessions", "/usr/share/xsessions"):
+        if os.path.isdir(sdir) and any(fn.endswith(".desktop") for fn in os.listdir(sdir)):
+            return True
+    return False
+
+
+def switch_display_manager(action: str, cfg: dict, caller_home: str, caller_uid: int) -> str:
+    if not shutil.which("systemctl"):
+        raise RuntimeError("systemctl not found; cannot manage login manager services.")
+
+    dm_symlink = "/etc/systemd/system/display-manager.service"
+    cur_unit = os.path.basename(os.path.realpath(dm_symlink)) if os.path.islink(dm_symlink) else ""
+
+    if action == "switch-dm-sddm":
+        if not shutil.which("sddm-greeter-qt6") or not _unit_exists("sddm.service"):
+            raise RuntimeError("SDDM Qt6 (sddm + sddm-greeter-qt6) is not installed; keeping existing login manager.")
+        if not _has_desktop_session():
+            raise RuntimeError("No desktop session files found in /usr/share/{wayland-sessions,xsessions}; refusing DM switch.")
+
+        apply_sddm(cfg, caller_home, caller_uid)
+
+        if cur_unit and cur_unit != "sddm.service" and UNIT_NAME_RE.fullmatch(cur_unit):
+            if not os.path.isfile(PREV_DM_STATE):
+                _atomic_write(PREV_DM_STATE, cur_unit + "\n", mode=0o644)
+            subprocess.run(["systemctl", "disable", cur_unit], timeout=10, check=False)
+
+        try:
+            subprocess.run(["systemctl", "enable", "--force", "sddm.service"], check=True, capture_output=True, text=True, timeout=15)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            if cur_unit and cur_unit != "sddm.service":
+                subprocess.run(["systemctl", "enable", "--force", cur_unit], timeout=10, check=False)
+            detail = getattr(exc, "stderr", "") or getattr(exc, "stdout", "") or str(exc)
+            raise RuntimeError(f"Failed enabling sddm.service: {detail.strip()}") from exc
+        return "Switched login manager to SDDM (takes effect on next reboot)."
+
+    if action == "switch-dm-restore":
+        target_unit = ""
+        for state_p in (PREV_DM_STATE, LEGACY_PREV_DM_STATE):
+            if os.path.isfile(state_p):
+                with open(state_p, "r", encoding="utf-8") as f:
+                    cand = f.read().strip()
+                if UNIT_NAME_RE.fullmatch(cand) and _unit_exists(cand):
+                    target_unit = cand
+                    break
+        if not target_unit:
+            for cand in ("gdm.service", "gdm3.service", "lightdm.service"):
+                if _unit_exists(cand):
+                    target_unit = cand
+                    break
+        if not target_unit:
+            raise RuntimeError("No previous login manager unit (GDM/LightDM) found to restore.")
+        subprocess.run(["systemctl", "disable", "sddm.service"], timeout=10, check=False)
+        subprocess.run(["systemctl", "enable", "--force", target_unit], check=True, timeout=15)
+        for state_p in (PREV_DM_STATE, LEGACY_PREV_DM_STATE):
+            if os.path.isfile(state_p):
+                os.remove(state_p)
+        return f"Restored login manager to {target_unit} (takes effect on next reboot)."
+
+    raise ValueError(f"Unsupported DM switch action: {action}")
+
+
+def main() -> int:
+    if os.geteuid() != 0:
+        print("Must be run as root via pkexec.", file=sys.stderr)
+        return 1
+    if len(sys.argv) < 2 or sys.argv[1] not in VALID_ACTIONS:
+        print("Usage: boot-studio-apply <sddm|grub|hardware|all|switch-dm-sddm|switch-dm-restore> [settings.json]", file=sys.stderr)
+        return 2
+
+    target = sys.argv[1]
+    cfg_arg = sys.argv[2] if len(sys.argv) > 2 else None
+    try:
+        cfg, caller_home, caller_uid = resolve_caller_staged_file(cfg_arg)
+
+        if target in ("switch-dm-sddm", "switch-dm-restore"):
+            print(switch_display_manager(target, cfg, caller_home, caller_uid))
+            return 0
+
+        if target == "all":
+            applied: list[str] = []
+            skipped: list[str] = []
+            if _sddm_ready():
+                apply_sddm(cfg, caller_home, caller_uid)
+                applied.append("SDDM")
+            else:
+                skipped.append("SDDM Qt6 not installed")
+
+            mkconfig, _, _, _ = detect_grub()
+            if _grub2_available(mkconfig):
+                apply_grub(cfg, caller_home, caller_uid)
+                applied.append("GRUB2")
+            else:
+                skipped.append("GRUB2 not active")
+
+            apply_hardware(cfg)
+            applied.append("Hardware")
+            msg = f"Applied {', '.join(applied)}."
+            if skipped:
+                msg += f" Skipped: {'; '.join(skipped)}."
+            print(msg)
+            return 0
+
+        if target == "sddm":
+            apply_sddm(cfg, caller_home, caller_uid)
+        elif target == "grub":
+            apply_grub(cfg, caller_home, caller_uid)
+        elif target == "hardware":
+            apply_hardware(cfg)
+
+        print(f"Applied '{target}' successfully.")
+        return 0
+    except Exception as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

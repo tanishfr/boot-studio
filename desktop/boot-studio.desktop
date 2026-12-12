@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Boot Studio
+GenericName=SDDM & GRUB2 Theme Customizer
+Comment=Customize SDDM login & GRUB2 boot themes, presets, and multi-GPU backlight controls on Linux
+Exec=/usr/local/bin/boot-studio
+Icon=boot-studio
+Terminal=false
+Categories=Settings;DesktopSettings;System;Qt;
+Keywords=sddm;grub;grub2;login;boot;theme;customizer;hyprland;wayland;kde;gnome;brightness;numlock;
+StartupNotify=true

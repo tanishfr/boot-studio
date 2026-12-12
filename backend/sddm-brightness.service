@@ -1,0 +1,14 @@
+[Unit]
+Description=Boot Studio — Mode-agnostic brightness keys for SDDM greeter
+After=sddm.service systemd-logind.service
+Wants=systemd-logind.service
+PartOf=sddm.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/local/libexec/boot-studio-brightness
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical.target

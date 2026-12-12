@@ -1,0 +1,15 @@
+[project]
+name = "boot-studio"
+version = "0.1.0"
+description = "Cross-distro SDDM (Qt6) and GRUB2 theme customizer and backlight utility for Linux"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "PySide6>=6.6.0",
+    "Pillow>=10.0.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]

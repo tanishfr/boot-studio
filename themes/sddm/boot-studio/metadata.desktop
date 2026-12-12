@@ -1,0 +1,11 @@
+[SddmGreeterTheme]
+Name=Boot Studio
+Description=Multi-layout Qt6 login theme for SDDM (Wayland & X11)
+Author=Tanish Kumar
+License=GPL-3.0-or-later
+Type=sddm-theme
+Version=1.0
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=boot-studio
+QtVersion=6

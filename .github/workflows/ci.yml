@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install runtime and Qt6 test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1 libegl1 libxkbcommon0 libdbus-1-3 libfontconfig1 \
+            libxcb-cursor0 qt6-declarative-dev-tools
+          python3 -m pip install --upgrade pip
+          python3 -m pip install -r requirements.txt
+
+      - name: Check Python syntax
+        run: |
+          python3 -m py_compile boot-studio ui/main.py ui/image_provider.py \
+            backend/config.py backend/distro.py backend/grub_builder.py \
+            backend/media.py backend/presets.py backend/sddm_stage.py \
+            backend/sddm_brightness_daemon.py backend/boot-studio-apply \
+            tests/*.py
+
+      - name: Check shell script syntax
+        run: bash -n install.sh uninstall.sh backend/brightness_ctl.sh
+
+      - name: Run unit and integration test suite
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python3 -m unittest discover -s tests -v

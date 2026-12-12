@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""CLI and GUI launcher for Boot Studio."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+
+_HERE = os.path.dirname(os.path.realpath(__file__))
+_SYS_DATA = "/usr/local/share/boot-studio"
+DATA_ROOT = _HERE if os.path.isdir(os.path.join(_HERE, "backend")) else _SYS_DATA
+
+if DATA_ROOT not in sys.path:
+    sys.path.insert(0, DATA_ROOT)
+
+from backend.config import config_path, load_config, save_config  # noqa: E402
+from backend.distro import detect_grub_env, detect_primary_resolution, detect_sddm_greeter_bin  # noqa: E402
+from backend.grub_builder import build_and_stage_grub  # noqa: E402
+from backend.sddm_stage import launch_sddm_preview, stage_sddm_theme  # noqa: E402
+
+
+def resolve_helper_cmd(target: str, cfg_file: str) -> list[str]:
+    helper = "/usr/local/libexec/boot-studio-apply"
+    if os.path.isfile(helper):
+        return ["pkexec", helper, target, cfg_file]
+    local_helper = os.path.join(DATA_ROOT, "backend/boot-studio-apply")
+    return ["pkexec", sys.executable, "-I", local_helper, target, cfg_file]
+
+
+def cmd_diagnose() -> int:
+    cfg = load_config()
+    save_config(cfg)
+    grub_env = detect_grub_env()
+    res_w, res_h = detect_primary_resolution()
+    greeter = detect_sddm_greeter_bin() or "not installed"
+    print("Boot Studio — System Diagnostics")
+    print(f"  Data root       : {DATA_ROOT}")
+    print(f"  Config file     : {config_path()}")
+    print(f"  Panel resolution: {res_w}x{res_h}")
+    print(f"  SDDM greeter    : {greeter}")
+    print(f"  kwin_wayland    : {shutil.which('kwin_wayland') or 'not found (X11 fallback)'}")
+    print(f"  GRUB directory  : {grub_env.grub_dir} ({grub_env.mkconfig_bin})")
+    print(f"  Built-in themes : {', '.join(sorted(grub_env.builtin_themes)) or 'none'}")
+    ctl = "/usr/local/libexec/boot-studio-brightness-ctl"
+    if not os.path.isfile(ctl):
+        ctl = os.path.join(DATA_ROOT, "backend/brightness_ctl.sh")
+    print("\nBacklight topology:")
+    subprocess.run([ctl, "debug"], check=False)
+    return 0
+
+
+def cmd_apply(target: str) -> int:
+    cfg = load_config()
+    save_config(cfg)
+    if target in ("sddm", "all"):
+        stage_sddm_theme(cfg, test_mode=False)
+    if target in ("grub", "all"):
+        build_and_stage_grub(cfg, with_preview=False)
+
+    proc = subprocess.run(resolve_helper_cmd(target, config_path()), check=False)
+    return proc.returncode
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="boot-studio",
+        description="Boot Studio — SDDM & GRUB2 Theme Customizer and Backlight Utility",
+    )
+    parser.add_argument("--gui", action="store_true", help="Launch graphical Boot Studio window (default)")
+    parser.add_argument("--preview-sddm", action="store_true", help="Launch live sddm-greeter-qt6 test preview")
+    parser.add_argument("--preview-grub", action="store_true", help="Render GRUB2 composite preview PNG")
+    parser.add_argument("--open", action="store_true", help="Open rendered GRUB preview with xdg-open")
+    parser.add_argument("--apply", choices=["sddm", "grub", "hardware", "all"], help="Stage and apply configuration via Polkit")
+    parser.add_argument("--diagnose", action="store_true", help="Print DRM backlight, GRUB, and SDDM diagnostics")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+
+    if args.diagnose:
+        return cmd_diagnose()
+    if args.preview_sddm:
+        ok, msg = launch_sddm_preview(load_config())
+        print(msg, file=sys.stdout if ok else sys.stderr)
+        return 0 if ok else 1
+    if args.preview_grub:
+        out_png = build_and_stage_grub(load_config(), with_preview=True)
+        print(out_png)
+        if args.open and shutil.which("xdg-open"):
+            subprocess.Popen(["xdg-open", out_png], start_new_session=True)
+        return 0
+    if args.apply:
+        return cmd_apply(args.apply)
+
+    from ui.main import main as gui_main
+    return gui_main()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
