@@ -111,7 +111,8 @@ def stage_sddm_theme(cfg: dict[str, Any], test_mode: bool = False) -> str:
     if os.path.isdir(src_shapes):
         shutil.copytree(src_shapes, dst_shapes)
 
-    bstr = lambda v: "true" if bool(v) else "false"
+    def bstr(v: Any) -> str:
+        return "true" if bool(v) else "false"
     greeting = sanitize_single_line(s.get("greetingText"), "", 80)
     header_tag = sanitize_single_line(s.get("headerTagText"), "", 80)
     font_main = sanitize_single_line(s.get("fontFamily"), "Readex Pro", 64) or "Readex Pro"

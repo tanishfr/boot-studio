@@ -111,7 +111,10 @@ class CliUiAndSecurityTests(unittest.TestCase):
         tracked = subprocess.check_output(["git", "ls-files"], cwd=config.REPO_ROOT, text=True).splitlines()
         home_re = re.compile(r"/(?:home|Users)/[A-Za-z0-9_.-]+")
         secret_re = re.compile(r"(BEGIN (?:RSA|OPENSSH|EC|PGP) PRIVATE KEY|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{30,})")
-        text_exts = {".py", ".qml", ".js", ".sh", ".md", ".json", ".toml", ".yml", ".yaml", ".desktop", ".policy", ".service", ".conf", ".txt", ""}
+        text_exts = {
+            ".py", ".qml", ".js", ".sh", ".md", ".json", ".toml", ".yml",
+            ".yaml", ".desktop", ".policy", ".service", ".conf", ".txt", "",
+        }
 
         for rel in tracked:
             if os.path.splitext(rel)[1].lower() not in text_exts:

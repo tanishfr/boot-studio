@@ -31,7 +31,15 @@ class GrubAndSddmTests(unittest.TestCase):
                     }
                 )
                 staged = sddm_stage.stage_sddm_theme(cfg, test_mode=True)
-                for qml_name in ("Main.qml", "ClockBlock.qml", "BackgroundLayer.qml", "AvatarBadge.qml", "SessionPowerDock.qml", "PasswordShapeChars.qml"):
+                qml_files = (
+                    "Main.qml",
+                    "ClockBlock.qml",
+                    "BackgroundLayer.qml",
+                    "AvatarBadge.qml",
+                    "SessionPowerDock.qml",
+                    "PasswordShapeChars.qml",
+                )
+                for qml_name in qml_files:
                     self.assertTrue(os.path.isfile(os.path.join(staged, qml_name)), f"Missing staged {qml_name}")
                 with open(os.path.join(staged, "theme.conf"), "r", encoding="utf-8") as f:
                     conf_txt = f.read()

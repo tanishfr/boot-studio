@@ -159,6 +159,7 @@ class ApplyHelperTests(unittest.TestCase):
             with open(def_dm, "w", encoding="utf-8") as f:
                 f.write("/usr/sbin/gdm3\n")
 
+            which_bins = {"systemctl", "sddm", "sddm-greeter-qt6"}
             with mock.patch.object(apply_helper, "DEBIAN_DEFAULT_DM", def_dm), \
                  mock.patch.object(apply_helper, "PREV_DM_STATE", prev_dm), \
                  mock.patch.object(apply_helper, "PREV_DEFAULT_DM_STATE", prev_def_dm), \
@@ -169,7 +170,7 @@ class ApplyHelperTests(unittest.TestCase):
                  mock.patch("os.path.islink", return_value=True), \
                  mock.patch("os.path.realpath", return_value="/lib/systemd/system/gdm3.service"), \
                  mock.patch("subprocess.run") as mock_run, \
-                 mock.patch("shutil.which", side_effect=lambda b: f"/usr/bin/{b}" if b in {"systemctl", "sddm", "sddm-greeter-qt6"} else None):
+                 mock.patch("shutil.which", side_effect=lambda b: f"/usr/bin/{b}" if b in which_bins else None):
                 apply_helper.switch_display_manager("switch-dm-sddm", {}, tmp, os.getuid())
                 self.assertTrue(mock_run.called)
                 with open(def_dm, "r", encoding="utf-8") as f:

@@ -470,7 +470,13 @@ def apply_hardware(cfg: dict) -> None:
             os.chmod(unit_dst, 0o644)
             if shutil.which("restorecon"):
                 subprocess.run(
-                    ["restorecon", "-RF", "/usr/local/libexec/boot-studio-brightness-ctl", "/usr/local/libexec/boot-studio-brightness", unit_dst],
+                    [
+                        "restorecon",
+                        "-RF",
+                        "/usr/local/libexec/boot-studio-brightness-ctl",
+                        "/usr/local/libexec/boot-studio-brightness",
+                        unit_dst,
+                    ],
                     timeout=10,
                     check=False,
                 )

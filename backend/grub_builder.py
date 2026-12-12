@@ -212,7 +212,10 @@ def build_background(g: dict[str, Any], out_path: str) -> Image.Image:
     with Image.open(g["wallpaperPath"]) as src_im:
         fitted = ImageOps.fit(src_im.convert("RGB"), (W, H), Image.Resampling.LANCZOS)
 
-    bg = fitted.filter(ImageFilter.GaussianBlur(radius=g["backgroundBlur"])).convert("RGBA") if g["backgroundBlur"] > 0 else fitted.convert("RGBA")
+    if g["backgroundBlur"] > 0:
+        bg = fitted.filter(ImageFilter.GaussianBlur(radius=g["backgroundBlur"])).convert("RGBA")
+    else:
+        bg = fitted.convert("RGBA")
     dim_alpha = int(round(g["backgroundDim"] * 255))
     if dim_alpha > 0:
         dim_rgb = (242, 246, 252) if is_light else (8, 10, 16)
@@ -228,7 +231,10 @@ def build_background(g: dict[str, Any], out_path: str) -> Image.Image:
     tr, tg, tb = hex_to_rgb(g["cardTint"])
     ar, ag, ab = hex_to_rgb(g["accentColor"])
 
-    blur_src = fitted.filter(ImageFilter.GaussianBlur(radius=g["cardBlur"])).convert("RGBA") if g["cardBlur"] > 0 else fitted.convert("RGBA")
+    if g["cardBlur"] > 0:
+        blur_src = fitted.filter(ImageFilter.GaussianBlur(radius=g["cardBlur"])).convert("RGBA")
+    else:
+        blur_src = fitted.convert("RGBA")
     glass_layer = Image.alpha_composite(blur_src, Image.new("RGBA", (W, H), (tr, tg, tb, int(round(g["cardOpacity"] * 255)))))
 
     if g["showCard"]:
@@ -270,7 +276,16 @@ def build_background(g: dict[str, Any], out_path: str) -> Image.Image:
         arm_inner = max(14, int(round(28 * scale)))
         _draw_l_brackets(hdraw, m, m, W - m - 1, H - m - 1, arm_outer, (ar, ag, ab, 215), width=max(2, int(round(4 * scale))))
         if g["showCard"]:
-            _draw_l_brackets(hdraw, max(8, cx - 10), max(8, cy - 10), cx + cw + 10, cy + ch + 10, arm_inner, (ar, ag, ab, 235), width=max(2, int(round(3 * scale))))
+            _draw_l_brackets(
+                hdraw,
+                max(8, cx - 10),
+                max(8, cy - 10),
+                cx + cw + 10,
+                cy + ch + 10,
+                arm_inner,
+                (ar, ag, ab, 235),
+                width=max(2, int(round(3 * scale))),
+            )
         bg = Image.alpha_composite(bg, hud_overlay)
 
     if g["showHintBar"] and g["hintText"]:
@@ -382,7 +397,13 @@ def build_chrome_slices(g: dict[str, Any], out_dir: str) -> None:
 
 
 def compile_pf2(mkfont_bin: str, font_path: str, size: int, out_pf2: str) -> str:
-    res = subprocess.run([mkfont_bin, "-v", "-s", str(size), "-o", out_pf2, font_path], check=True, capture_output=True, text=True, timeout=15)
+    res = subprocess.run(
+        [mkfont_bin, "-v", "-s", str(size), "-o", out_pf2, font_path],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
     for line in res.stdout.splitlines():
         if line.startswith("Font name:"):
             return line.split(":", 1)[1].strip()
@@ -406,7 +427,12 @@ def build_fonts(g: dict[str, Any], out_dir: str) -> tuple[dict[str, str], dict[s
         return names, {"title": title_src, "item": item_src, "hint": hint_src}
 
     fallback_font = resolve_font_file("DejaVu Sans", "Regular")
-    specs = [("title", title_src, g["titleSize"]), ("item", item_src, g["itemFontSize"]), ("hint", hint_src, g["hintFontSize"]), ("mono", mono_src, g["hintFontSize"])]
+    specs = [
+        ("title", title_src, g["titleSize"]),
+        ("item", item_src, g["itemFontSize"]),
+        ("hint", hint_src, g["hintFontSize"]),
+        ("mono", mono_src, g["hintFontSize"]),
+    ]
     names: dict[str, str] = {}
     for key, src_path, sz in specs:
         dst_pf2 = os.path.join(out_dir, f"{key}.pf2")
@@ -703,7 +729,13 @@ def render_frosted_preview(bg_rgba: Image.Image, g: dict[str, Any], font_srcs: d
     hint_fill = (28, 36, 50, 255) if is_light else (210, 221, 239, 255)
     if g["showTimeoutLabel"] and g["timeoutText"]:
         txt = g["timeoutText"].replace("%d", str(g["timeout"]))
-        draw.text((center_x, int(H * (timeout_top_pct / 100.0)) + max(8, int(round(14 * scale)))), txt, font=f_hint, fill=timeout_fill, anchor="mm")
+        draw.text(
+            (center_x, int(H * (timeout_top_pct / 100.0)) + max(8, int(round(14 * scale)))),
+            txt,
+            font=f_hint,
+            fill=timeout_fill,
+            anchor="mm",
+        )
 
     if g["showHintBar"] and g["hintText"]:
         draw.text((W // 2, hint_y + hint_h // 2), g["hintText"], font=f_hint, fill=hint_fill, anchor="mm")
@@ -777,7 +809,13 @@ def render_builtin_preview(preset_name: str, cfg: dict[str, Any], preview_path: 
             bg.alpha_composite(ic, (left_x + pad + 8, cur_y + (ih - isz) // 2))
             draw = ImageDraw.Draw(bg)
 
-        draw.text((left_x + pad + 8 + isz + icon_space, cur_y + ih // 2), label, font=f_item, fill=sel_col if selected else item_col, anchor="lm")
+        draw.text(
+            (left_x + pad + 8 + isz + icon_space, cur_y + ih // 2),
+            label,
+            font=f_item,
+            fill=sel_col if selected else item_col,
+            anchor="lm",
+        )
         cur_y += ih + spacing
 
     info_path = os.path.join(theme_dir, "info.png")
@@ -785,7 +823,9 @@ def render_builtin_preview(preset_name: str, cfg: dict[str, Any], preview_path: 
         with Image.open(info_path) as raw_info:
             info_im = raw_info.convert("RGBA")
         if scale < 0.99:
-            info_im = info_im.resize((max(40, int(round(info_im.width * scale))), max(14, int(round(info_im.height * scale)))), Image.Resampling.LANCZOS)
+            info_w = max(40, int(round(info_im.width * scale)))
+            info_h = max(14, int(round(info_im.height * scale)))
+            info_im = info_im.resize((info_w, info_h), Image.Resampling.LANCZOS)
         bg.alpha_composite(info_im, ((W - info_im.width) // 2, H - max(28, int(round(60 * scale)))))
         draw = ImageDraw.Draw(bg)
 

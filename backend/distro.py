@@ -233,7 +233,11 @@ def detect_display_manager() -> dict[str, Any]:
         active_short = "gdm"
 
     sddm_installed = bool(shutil.which("sddm")) or _systemd_unit_exists("sddm.service")
-    gdm_installed = bool(shutil.which("gdm") or shutil.which("gdm3")) or _systemd_unit_exists("gdm.service") or _systemd_unit_exists("gdm3.service")
+    gdm_installed = (
+        bool(shutil.which("gdm") or shutil.which("gdm3"))
+        or _systemd_unit_exists("gdm.service")
+        or _systemd_unit_exists("gdm3.service")
+    )
     lightdm_installed = bool(shutil.which("lightdm")) or _systemd_unit_exists("lightdm.service")
 
     qt6_bin = shutil.which("sddm-greeter-qt6")

@@ -62,7 +62,11 @@ def find_brightness_input_devices(sys_input_root: str = "/sys/class/input") -> l
         if any(skip in lower_name for skip in ("ydotool", "uinput", "virtual")):
             continue
 
-        if any((code // 64 < len(words)) and bool((words[code // 64] >> (code % 64)) & 1) for code in (KEY_BRIGHTNESSDOWN, KEY_BRIGHTNESSUP)):
+        has_key = any(
+            (code // 64 < len(words)) and bool((words[code // 64] >> (code % 64)) & 1)
+            for code in (KEY_BRIGHTNESSDOWN, KEY_BRIGHTNESSUP)
+        )
+        if has_key:
             matches.append((os.path.join("/dev/input", os.path.basename(event_dir)), name))
     return matches
 
@@ -97,7 +101,8 @@ def run_daemon() -> int:
 
         def query_greeter_active(self) -> bool:
             try:
-                seat_props = dbus.Interface(self.bus.get_object("org.freedesktop.login1", "/org/freedesktop/login1/seat/seat0"), "org.freedesktop.DBus.Properties")
+                seat_obj = self.bus.get_object("org.freedesktop.login1", "/org/freedesktop/login1/seat/seat0")
+                seat_props = dbus.Interface(seat_obj, "org.freedesktop.DBus.Properties")
                 active = seat_props.Get("org.freedesktop.login1.Seat", "ActiveSession")
                 sid, obj_path = str(active[0]), str(active[1])
                 if not sid or obj_path in ("", "/"):
@@ -170,7 +175,13 @@ def run_daemon() -> int:
 
         def handle_brightness_key(self, dev_node: str, code: int, val: int) -> None:
             now = time.monotonic()
-            if val == KEY_VAL_PRESS and code == self.last_press_code and dev_node != self.last_press_dev and (now - self.last_press_ts) < DUP_WINDOW_SEC:
+            is_dup = (
+                val == KEY_VAL_PRESS
+                and code == self.last_press_code
+                and dev_node != self.last_press_dev
+                and (now - self.last_press_ts) < DUP_WINDOW_SEC
+            )
+            if is_dup:
                 return
             if val == KEY_VAL_PRESS:
                 self.last_press_code, self.last_press_ts, self.last_press_dev = code, now, dev_node
