@@ -72,6 +72,14 @@ jobs:
               for pkg in python3-pil python3-dbus python3-gi sddm grub-common brightnessctl ffmpeg libegl1 polkitd libqt6svg6 libxcb-cursor0 liblayershellqtinterface6 qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtquick-effects qml6-module-qtmultimedia; do
                 apt-cache show "$pkg" >/dev/null
               done
+          - distro: ubuntu-24.04
+            image: ubuntu:24.04
+            script: |
+              grep -qw universe /etc/apt/sources.list.d/ubuntu.sources || sed -i '/^Components:/ s/$/ universe/' /etc/apt/sources.list.d/ubuntu.sources
+              apt-get update >/dev/null
+              for pkg in python3-pil python3-dbus python3-gi sddm grub-common brightnessctl ffmpeg libegl1 polkitd libqt6svg6 libxcb-cursor0 qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtmultimedia; do
+                apt-cache show "$pkg" >/dev/null
+              done
           - distro: opensuse-tumbleweed
             image: opensuse/tumbleweed:latest
             script: |
