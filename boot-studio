@@ -19,7 +19,14 @@ if DATA_ROOT not in sys.path:
     sys.path.insert(0, DATA_ROOT)
 
 from backend.config import config_path, load_config, save_config  # noqa: E402
-from backend.distro import detect_backlight_nodes, detect_grub_env, detect_primary_resolution, detect_sddm_greeter_bin  # noqa: E402
+from backend.distro import (  # noqa: E402
+    detect_backlight_nodes,
+    detect_bootloader_info,
+    detect_display_manager,
+    detect_grub_env,
+    detect_primary_resolution,
+    detect_sddm_greeter_bin,
+)
 from backend.grub_builder import build_and_stage_grub  # noqa: E402
 from backend.sddm_stage import launch_sddm_preview, stage_sddm_theme  # noqa: E402
 
@@ -62,74 +69,98 @@ def _print_dry_run_plan(
     grub_default_path: str = "/etc/default/grub",
 ) -> None:
     print(f"Dry-run apply plan for target '{target}' (no system files modified):")
+    dm_info = detect_display_manager()
+    sddm_ready = bool(dm_info.get("sddmInstalled")) and dm_info.get("greeterQtVersion") == 6
+    boot_info = detect_bootloader_info()
+    grub_ready = bool(boot_info.get("isGrub2"))
+
     if target in ("sddm", "all") and staged_sddm:
-        s = dict(cfg.get("sddm") or {})
-        use_wayland = shutil.which("kwin_wayland") is not None
-        print(f"  - Copy validated SDDM theme tree: {staged_sddm} -> /usr/share/sddm/themes/boot-studio")
-        print("  - Write /etc/sddm.conf.d/10-boot-studio.conf:")
-        cursor = str(s.get("cursorTheme", "default") or "").strip()
-        cursor_eff = "" if cursor.lower() == "default" else cursor
-        numlock = str(s.get("numlock", "on"))
-        print("      [General]")
-        if use_wayland:
-            print("      DisplayServer=wayland")
-            print(f"      EnableHiDPI={'true' if bool(s.get('enableHiDPI', True)) else 'false'}")
-            print(f"      Numlock={numlock}")
-            print("      [Wayland]")
-            pkb = " --inputmethod plasma-keyboard" if shutil.which("plasma-keyboard") else ""
-            print(f"      CompositorCommand=kwin_wayland --drm --no-global-shortcuts --no-lockscreen{pkb} --locale1")
-        print("      [Theme]")
-        print("      Current=boot-studio")
-        if cursor_eff:
-            print(f"      CursorTheme={cursor_eff}")
+        if target == "all" and not sddm_ready:
+            print("  - Skip SDDM (SDDM Qt6 / sddm-greeter-qt6 not installed)")
+        else:
+            if not sddm_ready:
+                print("  - Note: apply would fail because SDDM Qt6 (sddm + sddm-greeter-qt6) is not installed.")
+            s = dict(cfg.get("sddm") or {})
+            use_wayland = shutil.which("kwin_wayland") is not None
+            print(f"  - Copy validated SDDM theme tree: {staged_sddm} -> /usr/share/sddm/themes/boot-studio")
+            print("  - Write /etc/sddm.conf.d/10-boot-studio.conf:")
+            cursor = str(s.get("cursorTheme", "default") or "").strip()
+            cursor_eff = "" if cursor.lower() == "default" else cursor
+            numlock = str(s.get("numlock", "on"))
+            print("      [General]")
+            if use_wayland:
+                print("      DisplayServer=wayland")
+                print(f"      EnableHiDPI={'true' if bool(s.get('enableHiDPI', True)) else 'false'}")
+                print(f"      Numlock={numlock}")
+                print("      [Wayland]")
+                pkb = " --inputmethod plasma-keyboard" if shutil.which("plasma-keyboard") else ""
+                print(f"      CompositorCommand=kwin_wayland --drm --no-global-shortcuts --no-lockscreen{pkb} --locale1")
+            print("      [Theme]")
+            print("      Current=boot-studio")
+            if cursor_eff:
+                print(f"      CursorTheme={cursor_eff}")
 
     if target in ("grub", "all") and staged_grub:
-        env = detect_grub_env()
-        g = dict(cfg.get("grub") or {})
-        theme_dst = os.path.join(env.themes_dir, "boot-studio")
-        print(f"  - Copy validated GRUB theme tree: {staged_grub} -> {theme_dst}")
-        print(f"  - Regenerate GRUB config: {env.mkconfig_bin} -o {env.grub_cfg}")
-        desired = [
-            ("GRUB_TIMEOUT", str(int(g.get("timeout", 5)))),
-            ("GRUB_TIMEOUT_STYLE", str(g.get("timeoutStyle", "menu"))),
-            ("GRUB_DEFAULT", "saved" if g.get("rememberLastEntry", False) else "0"),
-            ("GRUB_TERMINAL_OUTPUT", '"gfxterm"'),
-            ("GRUB_GFXMODE", f'"{str(g.get("gfxMode", "auto"))}"'),
-            ("GRUB_GFXPAYLOAD_LINUX", '"keep"'),
-            ("GRUB_THEME", f'"{os.path.join(theme_dst, "theme.txt")}"'),
-            ("GRUB_DISABLE_OS_PROBER", "false" if g.get("osProber", True) else "true"),
-        ]
-        if g.get("rememberLastEntry", False):
-            desired.append(("GRUB_SAVEDEFAULT", "true"))
-        if os.path.isfile(grub_default_path) and os.access(grub_default_path, os.R_OK):
-            with open(grub_default_path, "r", encoding="utf-8", errors="ignore") as f:
-                orig_lines = f.read().splitlines(keepends=True)
-            rem = set() if g.get("rememberLastEntry", False) else {"GRUB_SAVEDEFAULT"}
-            out_lines: list[str] = []
-            seen: set[str] = set()
-            for line in orig_lines:
-                matched = False
-                for k, v in desired:
-                    if re.match(rf"^\s*#?\s*{re.escape(k)}=", line):
-                        out_lines.append(f"{k}={v}\n")
-                        seen.add(k)
-                        matched = True
-                        break
-                if matched:
-                    continue
-                if any(re.match(rf"^\s*#?\s*{re.escape(rk)}=", line) for rk in rem):
-                    continue
-                out_lines.append(line if line.endswith("\n") else line + "\n")
-            for k, v in desired:
-                if k not in seen:
-                    out_lines.append(f"{k}={v}\n")
-            diff = "".join(difflib.unified_diff(orig_lines, out_lines, fromfile=grub_default_path, tofile=f"{grub_default_path} (planned)"))
-            print("  - Planned /etc/default/grub diff:")
-            print(diff.rstrip() or "      (no line changes)")
+        if target == "all" and not grub_ready:
+            reason = boot_info.get("reason") or "GRUB2 is not active on this system"
+            print(f"  - Skip GRUB2 ({reason})")
         else:
-            print("  - Planned /etc/default/grub entries:")
-            for k, v in desired:
-                print(f"      {k}={v}")
+            if not grub_ready:
+                reason = boot_info.get("reason") or "GRUB2 is not active on this system"
+                print(f"  - Note: apply would fail because {reason}")
+            env = detect_grub_env()
+            g = dict(cfg.get("grub") or {})
+            theme_dst = os.path.join(env.themes_dir, "boot-studio")
+            print(f"  - Copy validated GRUB theme tree: {staged_grub} -> {theme_dst}")
+            print(f"  - Regenerate GRUB config: {env.mkconfig_bin} -o {env.grub_cfg}")
+            desired = [
+                ("GRUB_TIMEOUT", str(int(g.get("timeout", 5)))),
+                ("GRUB_TIMEOUT_STYLE", str(g.get("timeoutStyle", "menu"))),
+                ("GRUB_DEFAULT", "saved" if g.get("rememberLastEntry", False) else "0"),
+                ("GRUB_TERMINAL_OUTPUT", '"gfxterm"'),
+                ("GRUB_GFXMODE", f'"{str(g.get("gfxMode", "auto"))}"'),
+                ("GRUB_GFXPAYLOAD_LINUX", '"keep"'),
+                ("GRUB_THEME", f'"{os.path.join(theme_dst, "theme.txt")}"'),
+                ("GRUB_DISABLE_OS_PROBER", "false" if g.get("osProber", True) else "true"),
+            ]
+            if g.get("rememberLastEntry", False):
+                desired.append(("GRUB_SAVEDEFAULT", "true"))
+            if os.path.isfile(grub_default_path) and os.access(grub_default_path, os.R_OK):
+                with open(grub_default_path, "r", encoding="utf-8", errors="ignore") as f:
+                    orig_lines = f.read().splitlines(keepends=True)
+                rem = set() if g.get("rememberLastEntry", False) else {"GRUB_SAVEDEFAULT"}
+                out_lines: list[str] = []
+                seen: set[str] = set()
+                for line in orig_lines:
+                    matched = False
+                    for k, v in desired:
+                        if re.match(rf"^\s*#?\s*{re.escape(k)}=", line):
+                            out_lines.append(f"{k}={v}\n")
+                            seen.add(k)
+                            matched = True
+                            break
+                    if matched:
+                        continue
+                    if any(re.match(rf"^\s*#?\s*{re.escape(rk)}=", line) for rk in rem):
+                        continue
+                    out_lines.append(line if line.endswith("\n") else line + "\n")
+                for k, v in desired:
+                    if k not in seen:
+                        out_lines.append(f"{k}={v}\n")
+                diff = "".join(
+                    difflib.unified_diff(
+                        orig_lines,
+                        out_lines,
+                        fromfile=grub_default_path,
+                        tofile=f"{grub_default_path} (planned)",
+                    )
+                )
+                print("  - Planned /etc/default/grub diff:")
+                print(diff.rstrip() or "      (no line changes)")
+            else:
+                print("  - Planned /etc/default/grub entries:")
+                for k, v in desired:
+                    print(f"      {k}={v}")
 
     if target in ("hardware", "all"):
         hw = dict(cfg.get("hardware") or {})

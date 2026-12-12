@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import importlib.machinery
 import importlib.util
+import io
 import os
 import re
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from unittest import mock
 
-from backend import config
+from backend import config, distro
 
 
 def _load_cli_module():
@@ -47,11 +50,31 @@ class CliUiAndSecurityTests(unittest.TestCase):
 
             dry_res = subprocess.run([cli_bin, "--apply", "all", "--dry-run"], env=env, capture_output=True, text=True, check=True)
             self.assertIn("Dry-run apply plan for target 'all'", dry_res.stdout)
-            self.assertIn("Current=boot-studio", dry_res.stdout)
-            self.assertIn("GRUB_THEME=", dry_res.stdout)
+            dm = distro.detect_display_manager()
+            bl = distro.detect_bootloader_info()
+            if dm.get("sddmInstalled") and dm.get("greeterQtVersion") == 6:
+                self.assertIn("Current=boot-studio", dry_res.stdout)
+            else:
+                self.assertIn("Skip SDDM", dry_res.stdout)
+            if bl.get("isGrub2"):
+                self.assertIn("GRUB_THEME=", dry_res.stdout)
+            else:
+                self.assertIn("Skip GRUB2", dry_res.stdout)
 
             bad_dry = subprocess.run([cli_bin, "--dry-run"], env=env, capture_output=True, text=True)
             self.assertEqual(bad_dry.returncode, 2)
+
+            cli_mod = _load_cli_module()
+            buf = io.StringIO()
+            with mock.patch.object(cli_mod, "detect_display_manager", return_value={"sddmInstalled": False, "greeterQtVersion": 0}), \
+                 mock.patch.object(cli_mod, "detect_bootloader_info", return_value={"isGrub2": False, "reason": "No /etc/default/grub"}), \
+                 mock.patch.object(cli_mod, "detect_backlight_nodes", return_value={"hasBacklight": False, "count": 0, "nodes": []}), \
+                 redirect_stdout(buf):
+                cli_mod._print_dry_run_plan("all", config.validate_config({}), "/tmp/sddm", "/tmp/grub")
+            out = buf.getvalue()
+            self.assertIn("Skip SDDM", out)
+            self.assertIn("Skip GRUB2 (No /etc/default/grub)", out)
+            self.assertNotIn("Current=boot-studio", out)
 
     def test_offscreen_ui_backend_and_qml_boot(self) -> None:
         from PySide6.QtCore import QSize, QUrl
