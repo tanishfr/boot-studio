@@ -42,9 +42,10 @@ The application, SDDM Qt6 greeter previews, GRUB2 builder, and multi-GPU DRM bac
 - **Distribution**: Fedora Linux (`dnf`, `grub2-mkconfig`, `grub2-mkfont`, `sddm-greeter-qt6`, `polkit`)
 - **Desktop / Compositor**: Wayland (`Hyprland`, `kwin_wayland` greeter session) on `2560x1600` hybrid Intel/NVIDIA hardware
 
-### Best-Effort Compatibility (Unverified on Live Hardware)
-- **Other Linux Distributions**: [`install.sh`](install.sh) and [`backend/distro.py`](backend/distro.py) include package mappings and GRUB path detection for **Arch-based**, **Debian/Ubuntu**, and **openSUSE** systems, plus fallback logic for **X11 SDDM sessions** when `kwin_wayland` is unavailable. Because those distributions were not booted and verified end-to-end in this environment, they are provided on a best-effort basis; distro-specific issues should be reported with `boot-studio --diagnose` output.
-- **Bootloaders**: Mutable GRUB2 systems (`/etc/default/grub`) are supported. Systems booting via `systemd-boot` or immutable OSTree/Atomic images are detected cleanly and GRUB writes are disabled safely.
+### Other Distributions & Headless Verification
+- **Debian 12 (`bookworm`)**: The PySide6 GUI startup (`offscreen`), CLI (`--diagnose`, `--preview-grub`), automated `unittest` suite, and shell/Python syntax checks have been verified on headless Debian 12 via `PySide6` pip wheels. Note that Debian 12 (`Qt 6.4`) and Ubuntu 24.04 package Qt5-only `sddm`, so Qt6 SDDM theme greeter features require **Debian 13+** / **Ubuntu 24.10+** (or `sddm-qt6` on openSUSE, `sddm` on Fedora/Arch).
+- **Arch Linux & openSUSE**: [`install.sh`](install.sh) and [`backend/distro.py`](backend/distro.py) include verified package mappings (`sddm-qt6`, `qt6-declarative-imports`, `libQt6Svg6` on openSUSE; `sddm`, `qt6-declarative`, `qt6-svg` on Arch) and GRUB path handling, plus X11 SDDM fallback when `kwin_wayland` is unavailable. Full live-boot installs on Arch and openSUSE have not been executed yet and are provided on a best-effort basis.
+- **Bootloaders**: Mutable GRUB2 systems (`/etc/default/grub`, including Fedora/CentOS/Rocky `/boot/efi/EFI/*/grub.cfg` fallbacks) are supported. Systems booting via `systemd-boot` or immutable OSTree/Atomic images are detected cleanly and GRUB writes are disabled safely.
 
 ---
 
@@ -193,7 +194,7 @@ All tests mock root operations, `/etc` targets, systemd calls, and sysfs backlig
 
 ## Troubleshooting
 
-- **Active login manager is GDM / LightDM**: Boot Studio does not overwrite your active login manager automatically. Open **Login Screen (SDDM)** to inspect compatibility (`sddm-greeter-qt6` and desktop sessions) and explicitly switch `display-manager.service` with 1-click rollback support saved to `/var/lib/boot-studio/previous-dm`.
+- **Active login manager is GDM / LightDM (or `sddm-greeter-qt6` is missing)**: Boot Studio does not overwrite your active login manager automatically. Open **Login Screen (SDDM)** to inspect compatibility (`sddm-greeter-qt6` and desktop sessions) and explicitly switch `display-manager.service` with 1-click rollback support saved to `/var/lib/boot-studio/previous-dm`. If `sddm-greeter-qt6` is missing on older Debian/Ubuntu releases (Qt5-only `sddm`) or openSUSE without `sddm-qt6`, Qt6 SDDM themes are unavailable, while the GUI and GRUB2 customizer continue to work.
 - **GRUB apply button disabled**: Boot Studio disables GRUB writes automatically when `systemd-boot` or an immutable OSTree root (`/run/ostree-booted`) is detected so boot entries are not broken.
 - **Video wallpaper shows static poster in SDDM**: Ensure the `QtMultimedia` QML plugin (`qt6-qtmultimedia` / `qml6-module-qtquick-multimedia` or `qt6-multimedia-ffmpeg`) and `ffmpeg` are installed.
 - **Brightness keys stop responding after GPU mode switch**: Run `boot-studio --diagnose` to inspect `/sys/class/drm` connector scoring and ensure `brightnessctl` is installed and bound to `/usr/local/libexec/boot-studio-brightness-ctl`.

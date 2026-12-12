@@ -45,8 +45,8 @@ fi
 
 install_dependencies() {
     local need_py=0 need_qt_or_tools=0
-    python3 -c "import PySide6, PIL" >/dev/null 2>&1 || need_py=1
-    command -v sddm >/dev/null 2>&1 || need_qt_or_tools=1
+    python3 -c "import PySide6.QtQuick, PySide6.QtSvg, PIL" >/dev/null 2>&1 || need_py=1
+    command -v sddm-greeter-qt6 >/dev/null 2>&1 || need_qt_or_tools=1
     command -v brightnessctl >/dev/null 2>&1 || need_qt_or_tools=1
     command -v pkexec >/dev/null 2>&1 || need_qt_or_tools=1
     if ! command -v grub2-mkfont >/dev/null 2>&1 && ! command -v grub-mkfont >/dev/null 2>&1; then
@@ -75,7 +75,14 @@ install_dependencies() {
         elif apt-cache show policykit-1 >/dev/null 2>&1; then
             apt-get install "${yopts[@]}" policykit-1 || true
         fi
-        for pkg in qml6-module-qtquick-shapes qml6-module-qtquick-effects qml6-module-qtmultimedia; do
+        for pkg in \
+            libqt6svg6 \
+            libxcb-cursor0 \
+            qml6-module-qtquick-controls \
+            qml6-module-qtquick-layouts \
+            qml6-module-qtquick-shapes \
+            qml6-module-qtquick-effects \
+            qml6-module-qtmultimedia; do
             if apt-cache show "$pkg" >/dev/null 2>&1; then
                 apt-get install "${yopts[@]}" "$pkg" || true
             else
@@ -86,9 +93,13 @@ install_dependencies() {
             echo "Note: If python3-pyside6 apt packages are unavailable on this release, install via:" >&2
             echo "  python3 -m pip install --break-system-packages -r $SCRIPT_DIR/requirements.txt" >&2
         }
+        if ! command -v sddm-greeter-qt6 >/dev/null 2>&1; then
+            echo "Note: sddm-greeter-qt6 is not packaged in this Debian/Ubuntu release (Qt5 sddm only)." >&2
+            echo "      Boot Studio GUI and GRUB2 customization work normally; Qt6 SDDM themes require sddm >= 0.21 (Debian 13+ / Ubuntu 24.10+)." >&2
+        fi
     elif command -v zypper >/dev/null 2>&1; then
         [ "$AUTO_YES" -eq 1 ] && yopts=(-y)
-        zypper install "${yopts[@]}" python3-pyside6 python3-Pillow sddm qt6-svg qt6-multimedia-imports grub2 brightnessctl ffmpeg polkit
+        zypper install "${yopts[@]}" python3-pyside6 python3-Pillow sddm-qt6 qt6-declarative-imports libQt6Svg6 qt6-multimedia-imports grub2 brightnessctl ffmpeg polkit
     else
         echo "Warning: Could not detect dnf/pacman/apt-get/zypper. Please install PySide6, Pillow, Qt6 Quick/Effects, sddm, grub2 tools, and polkit manually." >&2
     fi

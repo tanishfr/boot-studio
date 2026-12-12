@@ -213,7 +213,9 @@ def apply_sddm(cfg: dict, caller_home: str, caller_uid: int) -> None:
     lines = ["[General]"]
     if use_wayland:
         lines.append("DisplayServer=wayland")
-        kwin_cmd = "kwin_wayland --no-global-shortcuts --no-lockscreen --inputmethod plasma-keyboard --locale1"
+        kwin_cmd = "kwin_wayland --no-global-shortcuts --no-lockscreen --locale1"
+        if shutil.which("plasma-keyboard"):
+            kwin_cmd += " --inputmethod plasma-keyboard"
         if cursor:
             kwin_cmd = f"/usr/bin/env XCURSOR_THEME={cursor} XCURSOR_SIZE=24 {kwin_cmd}"
         lines.extend([

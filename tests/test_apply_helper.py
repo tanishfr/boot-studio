@@ -108,6 +108,46 @@ class ApplyHelperTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 apply_helper.switch_display_manager("switch-dm-sddm", {}, "/tmp", os.getuid())
 
+    def test_apply_sddm_guards_optional_plasma_keyboard(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            staged = os.path.join(tmp, ".local/state/boot-studio/sddm/boot-studio")
+            dest_theme = os.path.join(tmp, "dest_theme")
+            dropin = os.path.join(tmp, "etc_sddm/10-boot-studio.conf")
+            legacy_dropin = os.path.join(tmp, "etc_sddm/10-frosted-boot-studio.conf")
+            os.makedirs(staged, exist_ok=True)
+            with open(os.path.join(staged, "Main.qml"), "w", encoding="utf-8") as f:
+                f.write("import QtQuick\nItem {}\n")
+
+            cfg = {"sddm": {"cursorTheme": "Bibata-Modern-Ice", "enableHiDPI": True, "numlock": "on"}, "hardware": {}}
+            uid = os.getuid()
+
+            def _fake_which(with_pkb: bool):
+                def _which(bin_name: str) -> str | None:
+                    if bin_name in {"sddm", "sddm-greeter-qt6", "kwin_wayland"}:
+                        return f"/usr/bin/{bin_name}"
+                    if with_pkb and bin_name == "plasma-keyboard":
+                        return "/usr/bin/plasma-keyboard"
+                    return None
+                return _which
+
+            with mock.patch.object(apply_helper, "SDDM_DEST_THEME", dest_theme), \
+                 mock.patch.object(apply_helper, "SDDM_DROPIN", dropin), \
+                 mock.patch.object(apply_helper, "LEGACY_SDDM_DROPIN", legacy_dropin), \
+                 mock.patch.object(apply_helper, "_sync_sddm_kcminputrc", return_value=None), \
+                 mock.patch("os.chown"):
+                with mock.patch("shutil.which", side_effect=_fake_which(False)):
+                    apply_helper.apply_sddm(cfg, tmp, uid)
+                with open(dropin, "r", encoding="utf-8") as f:
+                    conf_without = f.read()
+                self.assertIn("CompositorCommand=", conf_without)
+                self.assertNotIn("plasma-keyboard", conf_without)
+
+                with mock.patch("shutil.which", side_effect=_fake_which(True)):
+                    apply_helper.apply_sddm(cfg, tmp, uid)
+                with open(dropin, "r", encoding="utf-8") as f:
+                    conf_with = f.read()
+                self.assertIn("--inputmethod plasma-keyboard", conf_with)
+
     def test_main_refuses_non_root(self) -> None:
         if os.geteuid() != 0:
             self.assertEqual(apply_helper.main(), 1)

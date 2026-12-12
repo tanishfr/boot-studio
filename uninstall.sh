@@ -39,11 +39,16 @@ if [ -f /etc/default/grub ] && grep -qE "boot-studio|macos-frosted" /etc/default
     mv /etc/default/grub.tmp /etc/default/grub
     chmod 644 /etc/default/grub
     if command -v grub2-mkconfig >/dev/null 2>&1 && [ -d /boot/grub2 ]; then
-        if [ -f /boot/grub2/grub.cfg ] || [ ! -f /boot/efi/EFI/fedora/grub.cfg ]; then
-            grub2-mkconfig -o /boot/grub2/grub.cfg || true
-        else
-            grub2-mkconfig -o /boot/efi/EFI/fedora/grub.cfg || true
+        GRUB2_CFG="/boot/grub2/grub.cfg"
+        if [ ! -f "$GRUB2_CFG" ]; then
+            for efi_cfg in /boot/efi/EFI/fedora/grub.cfg /boot/efi/EFI/centos/grub.cfg /boot/efi/EFI/rocky/grub.cfg; do
+                if [ -f "$efi_cfg" ]; then
+                    GRUB2_CFG="$efi_cfg"
+                    break
+                fi
+            done
         fi
+        grub2-mkconfig -o "$GRUB2_CFG" || true
     elif command -v grub-mkconfig >/dev/null 2>&1 && [ -d /boot/grub ]; then
         grub-mkconfig -o /boot/grub/grub.cfg || true
     fi
