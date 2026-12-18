@@ -68,6 +68,7 @@ Item {
         resolutionText: String(root.grubDims.w) + "x" + String(root.grubDims.h)
         previewRev: studio.previewRev
         busy: studio.busy
+        scene: studio.grubPreviewScene
         onRerenderRequested: studio.renderGrubPreview(false)
         onApplyRequested: studio.applyTarget("grub")
     }

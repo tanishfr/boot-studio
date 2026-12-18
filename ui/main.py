@@ -44,7 +44,7 @@ from backend.distro import (
     list_cursor_themes,
     list_font_choices,
 )
-from backend.grub_builder import build_and_stage_grub, resolve_grub_render_size
+from backend.grub_builder import build_and_stage_grub, build_preview_scene_data, resolve_grub_render_size
 from backend.media import resolve_config_media_path
 from backend.presets import apply_preset_to_config, delete_user_preset, list_all_presets, save_user_preset
 from backend.sddm_stage import launch_sddm_preview, stage_sddm_theme
@@ -86,6 +86,7 @@ class StudioBackend(QObject):
         self._preview_rev = 1
         self._applied_path = applied_state_path()
         self._applied_state: dict[str, Any] = self._load_applied_state()
+        self._grub_scene: dict[str, Any] = {}
         self._hardware_info: dict[str, Any] = self._collect_fast_hardware_info()
 
         self._save_timer = QTimer(self)
@@ -168,6 +169,14 @@ class StudioBackend(QObject):
     @Property(int, notify=previewRevChanged)
     def previewRev(self) -> int:
         return self._preview_rev
+
+    @Property("QVariantMap", notify=previewRevChanged)
+    def grubPreviewScene(self) -> dict[str, Any]:
+        with self._state_lock:
+            if self._grub_scene:
+                return copy.deepcopy(self._grub_scene)
+            cfg_copy = copy.deepcopy(self._cfg)
+        return build_preview_scene_data(cfg_copy)
 
     @Property("QVariantList", constant=True)
     def fontChoices(self) -> list[str]:
@@ -413,6 +422,9 @@ class StudioBackend(QObject):
             try:
                 rw, rh = resolve_grub_render_size(cfg_snap)
                 build_and_stage_grub(cfg_snap, with_preview=True)
+                scene = build_preview_scene_data(cfg_snap)
+                with self._state_lock:
+                    self._grub_scene = scene
                 kind = "grub_preview_modal" if open_modal else "grub_preview"
                 self._internalTaskDone.emit(kind, True, f"Rendered {rw}x{rh} GRUB2 composite preview.")
             except Exception as exc:

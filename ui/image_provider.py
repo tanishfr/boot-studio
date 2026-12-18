@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import threading
 from typing import TYPE_CHECKING
 
@@ -11,11 +12,18 @@ from PySide6.QtGui import QImage
 from PySide6.QtQuick import QQuickImageProvider
 
 from backend.config import DEFAULT_WALLPAPER
-from backend.grub_builder import grub_preview_png, grub_video_cache_dir
+from backend.distro import detect_grub_env
+from backend.grub_builder import BUNDLED_ICONS_DIR, grub_preview_png, grub_staged_theme_dir, grub_video_cache_dir
 from backend.media import resolve_config_media_path
 
 if TYPE_CHECKING:
     from .main import StudioBackend
+
+SAFE_PNG_RE = re.compile(r"^[a-zA-Z0-9_.-]+\.png$")
+
+
+def _is_dynamic_grub_key(key: str) -> bool:
+    return key in ("grub-preview", "grub-staged-bg") or key.startswith(("grub-select/", "grub-builtin-bg/"))
 
 
 class StudioImageProvider(QQuickImageProvider):
@@ -34,6 +42,42 @@ class StudioImageProvider(QQuickImageProvider):
     def _resolve_path(self, key: str) -> tuple[str, bool]:
         if key == "grub-preview":
             return grub_preview_png(), False
+        if key == "grub-staged-bg":
+            return os.path.join(grub_staged_theme_dir(), "background.jpg"), False
+        if key.startswith("grub-select/"):
+            part = key.split("/", 1)[1]
+            if part in ("select_w.png", "select_c.png", "select_e.png"):
+                return os.path.join(grub_staged_theme_dir(), part), False
+            return "", False
+        if key.startswith("grub-icon/"):
+            icon_name = key.split("/", 1)[1]
+            if SAFE_PNG_RE.fullmatch(icon_name):
+                staged_icon = os.path.join(grub_staged_theme_dir(), "icons", icon_name)
+                if os.path.isfile(staged_icon):
+                    return staged_icon, False
+                bundled_icon = os.path.join(BUNDLED_ICONS_DIR, icon_name)
+                if os.path.isfile(bundled_icon):
+                    return bundled_icon, False
+            return "", False
+        if key.startswith("grub-builtin-bg/"):
+            preset_name = key.split("/", 1)[1].lower()
+            theme_dir = detect_grub_env().builtin_themes.get(preset_name, "")
+            if theme_dir:
+                for cand in ("background.jpg", "background.png"):
+                    p = os.path.join(theme_dir, cand)
+                    if os.path.isfile(p):
+                        return p, False
+            return "", False
+        if key.startswith("grub-builtin-icon/"):
+            rest = key.split("/", 1)[1]
+            if "/" in rest:
+                preset_name, icon_name = rest.split("/", 1)
+                theme_dir = detect_grub_env().builtin_themes.get(preset_name.lower(), "")
+                if theme_dir and SAFE_PNG_RE.fullmatch(icon_name):
+                    p = os.path.join(theme_dir, "icons", icon_name)
+                    if os.path.isfile(p):
+                        return p, False
+            return "", False
         if key.startswith("preset-thumb/"):
             pid = key.split("/", 1)[1]
             presets = self._backend.presets_snapshot()
@@ -63,8 +107,9 @@ class StudioImageProvider(QQuickImageProvider):
 
         path, thumb_mode = self._resolve_path(key)
         cache_key = (key, path, blur_px)
+        bypass_cache = _is_dynamic_grub_key(key)
 
-        if key != "grub-preview":
+        if not bypass_cache:
             with self._lock:
                 cached = self._cache.get(cache_key)
                 if cached is not None:
@@ -85,7 +130,7 @@ class StudioImageProvider(QQuickImageProvider):
                     img = QImage(raw, thumb.width, thumb.height, thumb.width * 3, QImage.Format_RGB888).copy()
             else:
                 img = QImage(path)
-            if key != "grub-preview" and not img.isNull():
+            if not bypass_cache and not img.isNull():
                 with self._lock:
                     if len(self._cache) > 64:
                         self._cache.clear()

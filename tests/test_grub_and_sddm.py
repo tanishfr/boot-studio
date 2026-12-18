@@ -126,6 +126,48 @@ class GrubAndSddmTests(unittest.TestCase):
                 icon, _label = grub_builder._detect_os_preview_entry(os_release_path=os_rel)
                 self.assertEqual(icon, expected_icon)
 
+    def test_grub_interactive_preview_scene_and_provider_safety(self) -> None:
+        from PySide6.QtCore import QSize
+        from ui.image_provider import StudioImageProvider
+        from backend.presets import apply_preset_to_config
+
+        with tempfile.TemporaryDirectory() as tmp:
+            old_cfg = os.environ.get("XDG_CONFIG_HOME")
+            old_state = os.environ.get("XDG_STATE_HOME")
+            os.environ["XDG_CONFIG_HOME"] = os.path.join(tmp, "cfg")
+            os.environ["XDG_STATE_HOME"] = os.path.join(tmp, "state")
+            try:
+                cfg = apply_preset_to_config("observatory-mono", config.validate_config({}))
+                assert cfg is not None
+                grub_builder.build_and_stage_grub(cfg, with_preview=True)
+                scene = grub_builder.build_preview_scene_data(cfg)
+                self.assertFalse(scene["isBuiltin"])
+                self.assertEqual(scene["preset"], "boot-studio")
+                self.assertGreaterEqual(len(scene["entries"]), 4)
+                self.assertIn("label", scene["entries"][0])
+                self.assertIn("icon", scene["entries"][0])
+
+                class DummyBackend:
+                    def cfg_snapshot(self) -> dict:
+                        return cfg
+
+                    def presets_snapshot(self) -> list:
+                        return []
+
+                provider = StudioImageProvider(DummyBackend())  # type: ignore[arg-type]
+                bg = provider.requestImage("grub-staged-bg?v=1", QSize(), QSize())
+                self.assertFalse(bg.isNull())
+                sel = provider.requestImage("grub-select/select_c.png?v=1", QSize(), QSize())
+                self.assertFalse(sel.isNull())
+                self.assertEqual(provider._resolve_path("grub-icon/../../etc/passwd"), ("", False))
+                self.assertEqual(provider._resolve_path("grub-select/../theme.txt"), ("", False))
+            finally:
+                for k, v in (("XDG_CONFIG_HOME", old_cfg), ("XDG_STATE_HOME", old_state)):
+                    if v is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = v
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -914,6 +914,160 @@ def render_builtin_preview(preset_name: str, cfg: dict[str, Any], preview_path: 
     return True
 
 
+def _default_preview_entries(icons_dir: str) -> list[dict[str, str]]:
+    primary_icon, primary_label = _detect_os_preview_entry(icons_dir)
+    return [
+        {"label": primary_label, "icon": primary_icon},
+        {"label": "Linux (Fallback Initramfs)", "icon": "linux.png"},
+        {"label": "Windows Boot Manager", "icon": "windows.png"},
+        {"label": "UEFI Firmware Settings", "icon": "efi.png"},
+    ]
+
+
+def build_preview_scene_data(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Return layout metrics and entries so the interactive fullscreen preview matches GRUB2 1:1."""
+    g = normalize_grub_cfg(cfg)
+    W, H = g["renderW"], g["renderH"]
+    scale = g["renderScale"]
+    preset = g["presetTheme"]
+
+    if preset != "boot-studio":
+        env = detect_grub_env()
+        theme_dir = env.builtin_themes.get(preset.lower(), "")
+        is_vimix = preset.lower() == "vimix"
+        left_x = int(W * (0.06 if is_vimix else 0.30))
+        top_y = int(H * (0.28 if is_vimix else 0.30))
+        menu_w = int(W * 0.40)
+        menu_h = int(H * (0.60 if is_vimix else 0.40))
+        ih = max(24, int(round((80 if is_vimix else 38) * scale)))
+        spacing = max(4, int(round((20 if is_vimix else 10) * scale)))
+        isz = max(18, int(round((64 if is_vimix else 32) * scale)))
+        pad = max(4, int(round((12 if is_vimix else 5) * scale)))
+        icons_dir = os.path.join(theme_dir, "icons") if theme_dir else BUNDLED_ICONS_DIR
+        t_sec = clamp_int((cfg.get("grub") or {}).get("timeout", 5), 0, 60, 5)
+        return {
+            "isBuiltin": True,
+            "preset": preset.lower(),
+            "isVimix": is_vimix,
+            "renderW": W,
+            "renderH": H,
+            "renderScale": scale,
+            "cx": left_x,
+            "cy": top_y,
+            "cw": menu_w,
+            "ch": menu_h,
+            "cardRadius": 0,
+            "showCard": False,
+            "cardTint": "#000000",
+            "borderColor": "#ffffff",
+            "borderOpacity": 0.0,
+            "cardSlice": 0,
+            "itemPadding": pad,
+            "showTitle": False,
+            "titleText": "",
+            "titleColor": "#eef3fb",
+            "titleFont": "DejaVu Sans",
+            "titleSize": 24,
+            "titleY": 0,
+            "selectionStyle": "glass_neutral",
+            "accentColor": "#98c4ff",
+            "showAccentBar": False,
+            "itemColor": "#111111" if is_vimix else "#cccccc",
+            "selectedItemColor": "#000000" if is_vimix else "#ffffff",
+            "itemFont": "DejaVu Sans",
+            "itemFontSize": max(12, int(round((30 if is_vimix else 20) * scale))),
+            "itemHeight": ih,
+            "itemSpacing": spacing,
+            "iconSize": isz,
+            "iconSpace": max(10, int(round((32 if is_vimix else 20) * scale))),
+            "showIcons": True,
+            "showScrollbar": False,
+            "glassMode": "light" if is_vimix else "dark",
+            "showTimeoutLabel": True,
+            "timeoutText": "Booting in %d seconds",
+            "timeout": t_sec,
+            "timeoutX": left_x if is_vimix else 0,
+            "timeoutW": menu_w if is_vimix else W,
+            "timeoutCentered": not is_vimix,
+            "timeoutY": int(H * (0.90 if is_vimix else 0.82)),
+            "timeoutColor": "#444444" if is_vimix else "#cccccc",
+            "hintFontSize": max(11, int(round((22 if is_vimix else 18) * scale))),
+            "showHintBar": False,
+            "hintText": "",
+            "hintX": 0,
+            "hintY": 0,
+            "hintW": 0,
+            "hintH": 0,
+            "entries": _default_preview_entries(icons_dir),
+        }
+
+    _, cx, cy, cw, ch, hint_x, hint_y, hint_w, hint_h = geometry_for(g)
+    title_top_pct = _compute_title_top_pct(g)
+    timeout_max = 74 if g["layoutStyle"] == "ephemeris_band" else 87
+    timeout_top_pct = min(timeout_max, g["cardTopPct"] + g["cardHeightPct"] + 3)
+    is_light = g["glassMode"] == "light"
+    staged_icons = os.path.join(grub_staged_theme_dir(), "icons")
+    entries = _default_preview_entries(staged_icons if os.path.isdir(staged_icons) else BUNDLED_ICONS_DIR)
+    radius = 2 if g["layoutStyle"] in ("pixel_crt", "cyber_hud", "ephemeris_band") else g["cardRadius"]
+
+    return {
+        "isBuiltin": False,
+        "preset": "boot-studio",
+        "isVimix": False,
+        "renderW": W,
+        "renderH": H,
+        "renderScale": scale,
+        "cx": cx,
+        "cy": cy,
+        "cw": cw,
+        "ch": ch,
+        "cardRadius": radius,
+        "showCard": g["showCard"],
+        "cardTint": g["cardTint"],
+        "borderColor": g["borderColor"],
+        "borderOpacity": g["borderOpacity"],
+        "cardSlice": g["cardSlice"],
+        "itemPadding": g["itemPadding"],
+        "showTitle": g["showTitle"],
+        "titleText": g["titleText"],
+        "titleColor": g["titleColor"],
+        "titleFont": g["titleFont"],
+        "titleSize": g["titleSize"],
+        "titleY": int(H * (title_top_pct / 100.0)),
+        "selectionStyle": g["selectionStyle"],
+        "accentColor": g["accentColor"],
+        "showAccentBar": g["showAccentBar"],
+        "itemColor": g["itemColor"],
+        "selectedItemColor": g["selectedItemColor"],
+        "itemFont": g["itemFont"],
+        "itemFontSize": g["itemFontSize"],
+        "itemHeight": g["itemHeight"],
+        "itemSpacing": g["itemSpacing"],
+        "iconSize": g["iconSize"],
+        "iconSpace": max(12, int(round(22 * scale))),
+        "showIcons": g["showIcons"],
+        "showScrollbar": g["showScrollbar"],
+        "glassMode": g["glassMode"],
+        "showTimeoutLabel": g["showTimeoutLabel"],
+        "timeoutText": g["timeoutText"],
+        "timeout": g["timeout"],
+        "timeoutX": cx,
+        "timeoutW": cw,
+        "timeoutCentered": True,
+        "timeoutY": int(H * (timeout_top_pct / 100.0)) + max(8, int(round(14 * scale))),
+        "timeoutColor": "#2d3748" if is_light else "#b4c3da",
+        "hintColor": "#1c2432" if is_light else "#d2ddef",
+        "hintFontSize": g["hintFontSize"],
+        "showHintBar": g["showHintBar"],
+        "hintText": g["hintText"],
+        "hintX": hint_x,
+        "hintY": hint_y,
+        "hintW": hint_w,
+        "hintH": hint_h,
+        "entries": entries,
+    }
+
+
 def build_and_stage_grub(cfg: dict[str, Any], with_preview: bool = False) -> str:
     os.makedirs(grub_state_dir(), mode=0o755, exist_ok=True)
     g = normalize_grub_cfg(cfg)
