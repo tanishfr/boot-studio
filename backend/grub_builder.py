@@ -107,6 +107,11 @@ def normalize_grub_cfg(cfg: dict[str, Any]) -> dict[str, Any]:
     raw_icon_sz = clamp_int(raw.get("iconSize"), 24, 64, dg["iconSize"])
     raw_radius = clamp_int(raw.get("cardRadius"), 0, 48, dg["cardRadius"])
 
+    scaled_icon_sz = clamp_int(round(raw_icon_sz * scale), 18, 64, 40)
+    scaled_item_fsz = clamp_int(round(raw_item_fsz * scale), 12, 40, 26)
+    scaled_item_h = clamp_int(round(raw_item_h * scale), 28, 96, 64)
+    scaled_item_h = max(scaled_item_h, scaled_icon_sz + 6, scaled_item_fsz + 10)
+
     raw_preset = sanitize_single_line(raw.get("presetTheme"), "boot-studio", 64) or "boot-studio"
     if raw_preset == "macos-frosted":
         raw_preset = "boot-studio"
@@ -150,10 +155,10 @@ def normalize_grub_cfg(cfg: dict[str, Any]) -> dict[str, Any]:
         "itemColor": sanitize_hex(raw.get("itemColor"), "#b8c4d8"),
         "selectedItemColor": sanitize_hex(raw.get("selectedItemColor"), "#ffffff"),
         "itemFont": sanitize_single_line(raw.get("itemFont"), dg["itemFont"], 64) or dg["itemFont"],
-        "itemFontSize": clamp_int(round(raw_item_fsz * scale), 12, 40, 26),
-        "itemHeight": clamp_int(round(raw_item_h * scale), 28, 96, 64),
+        "itemFontSize": scaled_item_fsz,
+        "itemHeight": scaled_item_h,
         "itemSpacing": clamp_int(round(raw_item_sp * scale), 2, 28, 10),
-        "iconSize": clamp_int(round(raw_icon_sz * scale), 18, 64, 40),
+        "iconSize": scaled_icon_sz,
         "itemPadding": clamp_int(round(14 * scale), 6, 18, 14),
         "cardSlice": clamp_int(round(40 * scale), 16, 44, 40),
         "showIcons": bool(raw.get("showIcons", True)),
@@ -380,6 +385,23 @@ def save_9slice(img: Image.Image, slice_px: int, out_dir: str, prefix: str) -> N
         img.crop(box).save(os.path.join(out_dir, f"{prefix}_{suffix}.png"), format="PNG")
 
 
+def save_horizontal_3slice(img: Image.Image, slice_px: int, out_dir: str, prefix: str) -> None:
+    """Save 3-slice horizontal box assets (w, c, e) so GRUB2 adds zero top/bottom row pad."""
+    w, h = img.size
+    s = max(1, min(slice_px, (w - 2) // 2))
+    regions = {
+        "w": (0, 0, s, h),
+        "c": (s, 0, w - s, h),
+        "e": (w - s, 0, w, h),
+    }
+    for suffix, box in regions.items():
+        img.crop(box).save(os.path.join(out_dir, f"{prefix}_{suffix}.png"), format="PNG")
+    for stale in ("n", "s", "nw", "ne", "sw", "se"):
+        p = os.path.join(out_dir, f"{prefix}_{stale}.png")
+        if os.path.isfile(p):
+            os.remove(p)
+
+
 def _draw_selection_pill(width: int, height: int, g: dict[str, Any]) -> Image.Image:
     ar, ag, ab = hex_to_rgb(g["accentColor"])
     is_light = g["glassMode"] == "light"
@@ -429,17 +451,12 @@ def build_chrome_slices(g: dict[str, Any], out_dir: str) -> None:
     sel_h = g["itemHeight"]
     sel_img = _draw_selection_pill(220, sel_h, g)
     slice_px = min(18, sel_h // 3)
-    save_9slice(sel_img, slice_px, out_dir, "select")
+    save_horizontal_3slice(sel_img, slice_px, out_dir, "select")
 
-    term_img = Image.new("RGBA", (160, 160), (0, 0, 0, 0))
-    ImageDraw.Draw(term_img).rounded_rectangle(
-        [0, 0, 159, 159],
-        radius=18,
-        fill=(10, 13, 20, 232),
-        outline=(br, bg_c, bb, max(40, border_a)),
-        width=2,
-    )
-    save_9slice(term_img, 32, out_dir, "terminal_box")
+    for suffix in ("nw", "n", "ne", "w", "c", "e", "sw", "s", "se"):
+        stale_term = os.path.join(out_dir, f"terminal_box_{suffix}.png")
+        if os.path.isfile(stale_term):
+            os.remove(stale_term)
 
     sb_w, sb_h = 6, 36
     sb_img = Image.new("RGBA", (sb_w, sb_h), (0, 0, 0, 0))
@@ -559,12 +576,6 @@ def build_theme_txt(g: dict[str, Any], fonts: dict[str, str]) -> str:
         f'desktop-color: "{"#eef2f8" if is_light else "#090b0f"}"',
         "",
         f'terminal-font: "{fonts["mono"]}"',
-        'terminal-box: "terminal_box_*.png"',
-        'terminal-left: "12%"',
-        'terminal-top: "12%"',
-        'terminal-width: "76%"',
-        'terminal-height: "76%"',
-        'terminal-border: "0"',
         "",
     ]
     if g["showTitle"] and g["titleText"]:

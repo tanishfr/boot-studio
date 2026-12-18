@@ -91,8 +91,14 @@ class GrubAndSddmTests(unittest.TestCase):
                 with open(os.path.join(staged_dir, "theme.txt"), "r", encoding="utf-8") as f:
                     txt = f.read()
                 self.assertIn("My 'Clean' Boot Menu", txt)
+                self.assertNotIn("terminal-box", txt)
                 self.assertTrue(os.path.isfile(os.path.join(staged_dir, "menu_c.png")))
                 self.assertTrue(os.path.isfile(os.path.join(staged_dir, "select_c.png")))
+                self.assertTrue(os.path.isfile(os.path.join(staged_dir, "select_w.png")))
+                self.assertTrue(os.path.isfile(os.path.join(staged_dir, "select_e.png")))
+                self.assertFalse(os.path.exists(os.path.join(staged_dir, "select_n.png")))
+                self.assertFalse(os.path.exists(os.path.join(staged_dir, "select_s.png")))
+                self.assertFalse(os.path.exists(os.path.join(staged_dir, "terminal_box_c.png")))
             finally:
                 for k, v in (("XDG_CONFIG_HOME", old_cfg), ("XDG_STATE_HOME", old_state)):
                     if v is None:

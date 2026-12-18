@@ -708,7 +708,8 @@ Item {
                             options: [
                                 { id: "glass_accent", label: "Frosted Accent" },
                                 { id: "solid_accent", label: "Solid Accent" },
-                                { id: "glass_neutral", label: "Neutral Glass" }
+                                { id: "glass_neutral", label: "Neutral Glass" },
+                                { id: "outline_glow", label: "Outline Glow" }
                             ]
                             currentId: String(root.opt("selectionStyle", "glass_accent"))
                             uiScale: root.uiScale

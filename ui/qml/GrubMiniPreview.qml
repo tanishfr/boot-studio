@@ -161,7 +161,8 @@ Rectangle {
 
         Column {
             anchors.fill: parent; anchors.margins: Math.round(5 * grubMiniMonitor.ps)
-            spacing: Math.max(1, Math.round(grubMiniMonitor.itemSpacing * 0.16 * grubMiniMonitor.ps))
+            readonly property real compactRatio: grubMiniMonitor.cardHeightPct < 29 ? (grubMiniMonitor.cardHeightPct / 30.0) : 1.0
+            spacing: Math.max(1, Math.round(grubMiniMonitor.itemSpacing * 0.16 * compactRatio * grubMiniMonitor.ps))
 
             Repeater {
                 model: ["Linux (Latest Kernel)", "Fallback Initramfs", "Windows Boot Manager", "UEFI Firmware Settings"]
@@ -170,7 +171,7 @@ Rectangle {
                     required property string modelData
                     required property int index
                     width: parent.width
-                    height: Math.max(8, Math.round(grubMiniMonitor.itemHeight * 0.17 * grubMiniMonitor.ps))
+                    height: Math.max(6, Math.round(grubMiniMonitor.itemHeight * 0.17 * parent.compactRatio * grubMiniMonitor.ps))
                     radius: (grubMiniMonitor.gStyle === "pixel_crt" || grubMiniMonitor.gStyle === "cyber_hud" || grubMiniMonitor.gStyle === "ephemeris_band") ? 1 : Math.round(4 * grubMiniMonitor.ps)
                     color: {
                         if (rowItem.index !== 0) return "transparent";

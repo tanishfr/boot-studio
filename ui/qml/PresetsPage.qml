@@ -588,7 +588,7 @@ Item {
                                         Layout.fillWidth: true
                                         text: String(card.modelData.name || "")
                                         color: StudioTheme.textPrimary
-                                        font.pixelSize: Math.round(13.5 * root.uiScale)
+                                        font.pixelSize: Math.round(13 * root.uiScale)
                                         font.weight: Font.DemiBold
                                         elide: Text.ElideRight
                                     }
@@ -596,7 +596,7 @@ Item {
                                     Text {
                                         text: root.prettyLayout(card.lm) + (card.modelData.hasVideo ? " · Video" : "")
                                         color: StudioTheme.textMuted
-                                        font.pixelSize: Math.round(10 * root.uiScale)
+                                        font.pixelSize: Math.round(9.5 * root.uiScale)
                                     }
                                 }
 
