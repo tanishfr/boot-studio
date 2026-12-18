@@ -65,7 +65,7 @@ Item {
 
     GrubFullPreviewWindow {
         id: fullPreviewWindow
-        resolutionText: String(root.hwInfo.resolution || "1920x1080")
+        resolutionText: String(root.grubDims.w) + "x" + String(root.grubDims.h)
         previewRev: studio.previewRev
         busy: studio.busy
         onRerenderRequested: studio.renderGrubPreview(false)
@@ -75,9 +75,7 @@ Item {
     Connections {
         target: studio
         function onFullGrubPreviewReady() {
-            fullPreviewWindow.show();
-            fullPreviewWindow.raise();
-            fullPreviewWindow.requestActivate();
+            fullPreviewWindow.openFullscreen();
         }
     }
 

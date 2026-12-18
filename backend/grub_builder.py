@@ -790,7 +790,8 @@ def render_frosted_preview(bg_rgba: Image.Image, g: dict[str, Any], font_srcs: d
         draw.text((text_x, cur_y + ih // 2), label, font=f_item, fill=txt_col, anchor="lm")
         cur_y += ih + g["itemSpacing"]
 
-    timeout_top_pct = min(87, g["cardTopPct"] + g["cardHeightPct"] + 3)
+    timeout_max = 74 if g["layoutStyle"] == "ephemeris_band" else 87
+    timeout_top_pct = min(timeout_max, g["cardTopPct"] + g["cardHeightPct"] + 3)
     timeout_fill = (45, 55, 72, 255) if is_light else (180, 195, 218, 255)
     hint_fill = (28, 36, 50, 255) if is_light else (210, 221, 239, 255)
     if g["showTimeoutLabel"] and g["timeoutText"]:
@@ -807,9 +808,11 @@ def render_frosted_preview(bg_rgba: Image.Image, g: dict[str, Any], font_srcs: d
         draw.text((W // 2, hint_y + hint_h // 2), g["hintText"], font=f_hint, fill=hint_fill, anchor="mm")
 
     os.makedirs(os.path.dirname(preview_path), exist_ok=True)
-    prev_w = min(1920, max(1280, W))
-    prev_h = max(600, int(round(prev_w * H / float(W))))
-    comp.convert("RGB").resize((prev_w, prev_h), Image.Resampling.LANCZOS).save(preview_path, format="PNG")
+    if W <= 3840:
+        comp.convert("RGB").save(preview_path, format="PNG")
+    else:
+        prev_h = max(600, int(round(3840 * H / float(W))))
+        comp.convert("RGB").resize((3840, prev_h), Image.Resampling.LANCZOS).save(preview_path, format="PNG")
 
 
 def render_builtin_preview(preset_name: str, cfg: dict[str, Any], preview_path: str) -> bool:
@@ -903,9 +906,11 @@ def render_builtin_preview(preset_name: str, cfg: dict[str, Any], preview_path: 
         draw.text((W // 2, int(H * 0.82)), t_txt, font=f_sub, fill=(204, 204, 204, 255), anchor="mm")
 
     os.makedirs(os.path.dirname(preview_path), exist_ok=True)
-    prev_w = min(1920, max(1280, W))
-    prev_h = max(600, int(round(prev_w * H / float(W))))
-    bg.convert("RGB").resize((prev_w, prev_h), Image.Resampling.LANCZOS).save(preview_path, format="PNG")
+    if W <= 3840:
+        bg.convert("RGB").save(preview_path, format="PNG")
+    else:
+        prev_h = max(600, int(round(3840 * H / float(W))))
+        bg.convert("RGB").resize((3840, prev_h), Image.Resampling.LANCZOS).save(preview_path, format="PNG")
     return True
 
 

@@ -9,65 +9,101 @@ Window {
     signal rerenderRequested()
     signal applyRequested()
 
-    width: 1120
-    height: 740
-    minimumWidth: 680
-    minimumHeight: 460
-    title: "GRUB2 Full-Resolution Preview — Boot Studio"
-    color: StudioTheme.bgWindow
+    function openFullscreen() {
+        visible = true;
+        showFullScreen();
+        raise();
+        requestActivate();
+        keyCatcher.forceActiveFocus();
+    }
+
+    width: 1280
+    height: 800
+    minimumWidth: 720
+    minimumHeight: 450
+    flags: Qt.Window | Qt.FramelessWindowHint
+    title: "GRUB2 Preview — Boot Studio"
+    color: "#05070b"
     visible: false
 
-    ColumnLayout {
+    Shortcut {
+        sequence: "Escape"
+        context: Qt.WindowShortcut
+        onActivated: fullPreviewWindow.close()
+    }
+    Shortcut {
+        sequence: "Q"
+        context: Qt.WindowShortcut
+        onActivated: fullPreviewWindow.close()
+    }
+
+    Item {
+        id: keyCatcher
         anchors.fill: parent
-        anchors.margins: 16
-        spacing: 12
+        focus: true
+        Keys.onEscapePressed: fullPreviewWindow.close()
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 12
-
-            Text {
-                Layout.fillWidth: true
-                text: "Exact Rendered Composite Preview (" + fullPreviewWindow.resolutionText + " scaled)"
-                color: StudioTheme.textPrimary
-                font.pixelSize: 14
-                font.weight: Font.Medium
-            }
-
-            PillButton {
-                label: "Re-render Preview"
-                iconName: "reset"
-                enabled: !fullPreviewWindow.busy
-                uiScale: 1.0
-                onClicked: fullPreviewWindow.rerenderRequested()
-            }
-
-            PillButton {
-                label: "Apply to GRUB"
-                iconName: "apply"
-                primary: true
-                enabled: !fullPreviewWindow.busy
-                uiScale: 1.0
-                onClicked: fullPreviewWindow.applyRequested()
-            }
+        Image {
+            anchors.fill: parent
+            fillMode: Image.PreserveAspectFit
+            source: "image://studio/grub-preview?v=" + fullPreviewWindow.previewRev
+            cache: false
+            smooth: true
         }
 
+        // Subtle edge-to-edge click background safety & floating controls pill
         Rectangle {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            radius: StudioTheme.radiusCard
-            color: "#05070b"
+            id: hudBar
+            anchors {
+                top: parent.top
+                right: parent.right
+                margins: 18
+            }
+            z: 10
+            radius: 999
+            implicitWidth: hudRow.implicitWidth + 20
+            implicitHeight: hudRow.implicitHeight + 12
+            color: "#d90c1018"
             border.width: 1
-            border.color: StudioTheme.borderSubtle
-            clip: true
+            border.color: "#38ffffff"
 
-            Image {
-                anchors.fill: parent
-                anchors.margins: 4
-                fillMode: Image.PreserveAspectFit
-                source: "image://studio/grub-preview?v=" + fullPreviewWindow.previewRev
-                cache: false
-                smooth: true
+            RowLayout {
+                id: hudRow
+                anchors.centerIn: parent
+                spacing: 10
+
+                Text {
+                    text: "GRUB2 · " + fullPreviewWindow.resolutionText
+                    color: "#e6edf7"
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    leftPadding: 6
+                    rightPadding: 4
+                }
+
+                PillButton {
+                    label: fullPreviewWindow.busy ? "Rendering..." : "Re-render"
+                    iconName: "reset"
+                    enabled: !fullPreviewWindow.busy
+                    uiScale: 0.92
+                    onClicked: fullPreviewWindow.rerenderRequested()
+                }
+
+                PillButton {
+                    label: "Apply to GRUB"
+                    iconName: "apply"
+                    primary: true
+                    enabled: !fullPreviewWindow.busy
+                    uiScale: 0.92
+                    onClicked: fullPreviewWindow.applyRequested()
+                }
+
+                PillButton {
+                    label: "Close (Esc)"
+                    iconName: "close"
+                    uiScale: 0.92
+                    onClicked: fullPreviewWindow.close()
+                }
             }
         }
     }
